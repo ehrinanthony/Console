@@ -1,5 +1,5 @@
 -- @description Console
--- @version 6.44
+-- @version 6.45
 -- Dockable analog mixer; no TCP, track layout, routing, or theme preference writes.
 local R=reaper
 if R.set_action_options then R.set_action_options(1) end -- Re-running the action toggles it off without a prompt.
@@ -709,6 +709,7 @@ local function draw_dynamics(t,x,y,h)
  dial(2,'Threshold',109,0.26,gray,true)
  dial(3,'Release',40,0.37,gray)
  switch(0,'Dyn In',42,0.475)
+ switch(12,'EQ Pre',109,0.475)
  line(x+9*z,y+h*.54,x+w-9*z,y+h*.54,colors.muted)
  caption('GATE / EXP',75,.55,140)
  dial(5,'Threshold',109,.69,green)

@@ -1,4 +1,4 @@
-desc:Ehrin Console EQ / Sub Master
+desc:Ehrin 4000 Channel EQ And Dynamics
 // Circuit-derived implementation, version 5.7 (2026). See Processing Notes.md.
 // Original 82E02/82E242/82E292 networks; Auto Brown/Black uses matched poles/zeros and complex FIR correction.
 // Knob values are nominal panel positions, not exact measured frequency/gain.
@@ -32,6 +32,19 @@ in_pin:Left
 in_pin:Right
 out_pin:Left
 out_pin:Right
+slider25:0<0,1,1{Out,In}>Dynamics
+slider26:1<1,20.1,0.01>Ratio (fully clockwise = limit)
+slider27:0<-20,10,0.1>Compressor threshold
+slider28:0.4<0.1,4,0.001>Compressor release (s)
+slider29:0<0,1,1{Normal,Fast}>Compressor attack
+slider30:-20<-30,10,0.1>Gate threshold
+slider31:0<0,40,0.1>Gate range
+slider32:0.4<0.1,4,0.001>Gate release (s)
+slider33:0<0,1,1{Gate,Expand}>Gate mode
+slider34:0<0,1,1{Normal,Fast}>Gate attack
+slider35:0<0,80,0.01>-Compression meter
+slider36:0<0,40,0.01>-Gate meter
+slider37:0<0,1,1{Post,Pre}>EQ Pre
 @init
 // No generator/noise source: report a settling tail to the host.
 ext_tail_size=-1;
@@ -1819,6 +1832,38 @@ function os_stream_3_0() local(e0,e1) (
  spl0=os_down(e0,spl0,71000,70000,64,32);
  spl1=os_down(e1,spl1,75096,70000,64,32);
 );
+
+cd_db_to_log = log(10)/20;
+cd_det_decay = exp(-1/(0.004*srate));
+cd_switch_step = 1/(0.003*srate);
+cd_meter_decay = exp(-1/(0.12*srate));
+
+
+function channel_dynamics() (
+cd_wet = min(1,max(0,cd_wet+(slider25 ? cd_switch_step : -cd_switch_step)));
+cd_wet > 0 && (cd_slope > 0 || slider31 > 0 || cd_comp_gr > 0.00001 || cd_gate_gr > 0) ? (
+  
+  cd_peak = max(max(abs(spl0),abs(spl1)),cd_peak*cd_det_decay);
+  cd_level = 18+log(max(cd_peak,0.000000000001))/cd_db_to_log;
+  cd_over = cd_level-slider27;
+  cd_target = cd_over <= -cd_knee/2 ? 0 : cd_over >= cd_knee/2 ? cd_over : (cd_over+cd_knee/2)^2/(2*cd_knee);
+  cd_target *= cd_slope;
+  cd_target > cd_comp_gr ? cd_comp_gr = min(cd_target,cd_comp_gr+cd_comp_attack)
+                   : cd_comp_gr += (cd_target-cd_comp_gr)*cd_comp_release;
+  cd_level >= slider30 ? cd_opened = 1 : cd_level < cd_close_threshold ? cd_opened = 0;
+  cd_gate_target = cd_opened ? 0 : slider33 ? min(slider31,max(0,cd_close_threshold-cd_level)) : slider31;
+  cd_gate_gr = cd_gate_target < cd_gate_gr ? max(cd_gate_target,cd_gate_gr-cd_gate_open_step)
+                                  : min(cd_gate_target,cd_gate_gr+cd_gate_close_step);
+  cd_gain = exp((cd_makeup-cd_comp_gr-cd_gate_gr)*cd_wet*cd_db_to_log);
+  spl0 *= cd_gain;
+  spl1 *= cd_gain;
+  cd_meter_c = max(cd_comp_gr*cd_wet,cd_meter_c*cd_meter_decay);
+  cd_meter_g = max(cd_gate_gr*cd_wet,cd_meter_g*cd_meter_decay);
+) : (
+  cd_peak = cd_comp_gr = cd_gate_gr = cd_meter_c = cd_meter_g = cd_opened = 0;
+);
+
+);
 @slider
 os_last_quality!=slider24 || fast_mode!=(slider24==0 && slider13<1.5 && srate>=44100)?(os_setup();needs_init=1;);
 i=0;loop(15,
@@ -1828,6 +1873,18 @@ i=0;loop(15,
 comp_setup();
 
 pdc_delay=os_latency+(fast_mode?48:24);pdc_bot_ch=0;pdc_top_ch=2;
+
+cd_slope = slider26 >= 20.095 ? 1 : 1-1/slider26;
+
+cd_knee = slider29 ? 32 : 20;
+cd_comp_attack = 20/((slider29 ? 0.003 : 0.030)*srate);
+cd_comp_release = 1-exp(-1/(slider28*srate));
+cd_makeup = 0.5*(10-slider27)*cd_slope;
+cd_gate_open_step = slider34 ? 40/(0.0001*srate) : 30/(0.0015*srate);
+cd_gate_close_step = 40/(slider32*srate);
+
+cd_close_threshold = slider30-(2+0.15*(10-slider30));
+
 @block
 needs_init || os_last_rate!=srate || lastsr!=dsp_rate ? (os_setup();initialize();needs_init=0;);
 dirty && fade>=1 ? (
@@ -1838,7 +1895,12 @@ dirty && fade>=1 ? (
 slider23=gr;sliderchange(slider23);
 
 pdc_delay=os_latency+(fast_mode?48:24);pdc_bot_ch=0;pdc_top_ch=2;
+
+slider35 = cd_meter_c;
+slider36 = cd_meter_g;
+
 @sample
+slider37<.5 ? channel_dynamics();
 abs(spl0)+abs(spl1)>0 ? seen_audio=1;
 seen_audio ? (
 lookup_ready ? (
@@ -1857,5 +1919,7 @@ loop(os_factor,
  fade<1?(fade=min(1,fade+fade_step);fade>=1?active=nextbank;);
 );
 );
+
+slider37>=.5 ? channel_dynamics();
 @gfx 420 54
 !lookup_ready ? (gfx_set(1,.3,.2);gfx_x=8;gfx_y=18;gfx_drawstr("Missing Console Detector Table. Reinstall Console."););

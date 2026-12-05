@@ -1,3 +1,15 @@
+Console 6.45 — Separate Filters And EQ Pre
+
+4000 channels: compressor/gate and EQ now share one JSFX. In Gain/Dyn, EQ Pre
+puts EQ before dynamics; Off keeps EQ after dynamics.
+
+80, 2448, A-Range and ISA: separate saturation/gain and filter inserts.
+Bus order: Saturation/Gain > Filters > Compressor > EQ.
+
+Reopen REAPER, then open Console while stopped to update managed tracks.
+Settings and parameter envelopes migrate automatically. You can Undo a track's
+migration. Save the project normally when you want to keep the updated chain.
+
 Console 6.44 — Per-Channel Modes
 
 The top buttons are ordered 4000, 80, 610, 2448, A-Range, ISA.

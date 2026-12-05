@@ -39,3 +39,18 @@ fonts, KiCad/ngspice, or additional Python packages. They are not part of CI and
 should be reviewed before execution. The release uses the checked-in final JSFX
 and packed PNG assets; old generators can overwrite them with experimental versions.
 `build_theme.py` uses the checked-in original theme plus `native-mixer.walter`.
+
+## Processing layout regression checks (6.45)
+
+`tests/eq_pre_layout_check.py` is included in the standard release checks.
+`research/build_processing_layout.py` regenerates the combined channel processor
+and split stages from the frozen authored JSFX under
+`research/processing-layout-baseline`. Close REAPER before regenerating DSP.
+The existing `build_mode80.py` is historical; run the layout generator afterward
+if rebuilding that earlier Mode 80 implementation.
+
+For numerical split-stage checks, install NumPy, SciPy and llvmlite, set
+`CONSOLE_ZIG` to your Zig executable, then run
+`python -X utf8 tests/processing_split_audio.py`.
+Native tests use a disposable REAPER resource folder and generated audio only.
+The published validation summary is in `tests/validation/6.45.json`.

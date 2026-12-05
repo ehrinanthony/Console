@@ -4,13 +4,13 @@ Console is a dockable mixer for REAPER with six analog-console-style panels,
 managed channel and bus effects, native track menus, routing, sends, and master
 metering. Built by Ehrin Anthony / Shadow Studios.
 
-**Current release: 6.44 · Windows x64 · MIT license**
+**Current release: 6.45 · Windows x64 · MIT license**
 
 [Download the latest Windows package](https://github.com/ehrinanthony/Console/releases/latest)
 
 ## Install
 
-1. Download **Console-6.44-Windows-x64.zip** from Releases and extract the entire ZIP.
+1. Download **Console-6.45-Windows-x64.zip** from Releases and extract the entire ZIP.
 2. Close REAPER. Double-click **Install Console.cmd**. It verifies the package,
    backs up replaced files, and copies Console into your normal REAPER resource folder.
 3. Open REAPER. Choose **Actions > Show Action List > New Action > Load ReaScript**.
@@ -42,10 +42,20 @@ The top buttons are **4000, 80, 610, 2448, A-Range, ISA**.
   to type a setting. Enter applies it and Escape cancels it.
 - Left-click **Plugins** to open the FX chain; right-click it to bypass/restore it.
 
-**80 processing is a UI/DSP placeholder.** Its EQ, gain/trim, Color, HP and bus
-compressor parameters are stored but do not yet process audio. Native track controls
-and master metering still work. Other models are software approximations; model
-names describe the intended style and do not imply manufacturer endorsement.
+**80 mode now processes audio**, including gain, color, EQ, high-pass filtering,
+and bus compression.
+
+- 4000 channels combine compressor/gate and EQ in one JSFX. **EQ Pre** in the
+  **Gain/Dyn** view puts EQ before dynamics; off keeps EQ after dynamics.
+- 80, 2448/API, A-Range and ISA use separate input/gain and filter effects.
+- Bus order is **saturation/gain → filters → compressor → EQ**.
+- After upgrading, open Console while stopped to migrate managed tracks.
+  Existing settings and parameter envelopes migrate; bypass states and later
+  manual FX moves are preserved. Automatic track migrations have Undo steps.
+  Save the project normally when you want to retain the updated chains.
+
+Models are software approximations. Their names describe the intended style
+and do not imply manufacturer endorsement.
 
 The 4000 input saturation stage defaults off; its Gain/In controls opt into it.
 See the [processing history](Package/Processing%20Notes.md) for engineering details.

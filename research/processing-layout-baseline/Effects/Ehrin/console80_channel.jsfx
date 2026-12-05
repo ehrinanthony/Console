@@ -1,0 +1,217 @@
+desc:Console 80 EQ
+// 8024 EQ/transformer with the original Mode 80 parameter order.
+slider1:0<-20,20,.1>Input Gain
+slider2:0<-20,20,.1>Output Trim
+slider3:0<-16,16,.1>High Gain
+slider4:3<0,5,1{360 Hz,700 Hz,1.6 kHz,3.2 kHz,4.8 kHz,7.2 kHz}>Mid Frequency
+slider5:0<-18,18,.1>Mid Gain
+slider6:2<0,3,1{35 Hz,60 Hz,110 Hz,220 Hz}>Low Frequency
+slider7:0<-16,16,.1>Low Gain
+slider8:0<0,4,1{Off,50 Hz,80 Hz,160 Hz,300 Hz}>High Pass
+slider9:1<0,1,1{Out,In}>EQ In
+slider10:1<0,1,1{Out,In}>Color In
+slider11:0<-20,10,.1>Threshold
+slider12:0<0,20,.1>Make-Up
+slider13:1<0,4,1{1.5:1,2:1,3:1,4:1,6:1}>Ratio
+slider14:1<0,3,1{400 ms,800 ms,1.5 s,Auto}>Recovery
+slider15:1<0,1,1{Out,In}>Comp In
+slider16:0<0,60,.1>-Gain Reduction
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+@init
+// Two stereo filter banks. Each stage occupies 9 words: five coefficients
+// followed by independent L/R transposed direct-form II delay pairs.
+function section(b0,b1,b2,a0,a1,a2) local(p) (
+  p=write_bank+1+write_bank[0]*9;
+  p[0]=b0/a0; p[1]=b1/a0; p[2]=b2/a0; p[3]=a1/a0; p[4]=a2/a0;
+  write_bank[0]+=1;
+);
+function bell(hz,db,q) local(w,a,d,r,p1,p2,d0,dn,g2,x,ny,n0,nn,sum,b1,c,s,den,disc,b0,b2) (
+  db != 0 ? (
+    // Map the analog boost poles. Match magnitude at DC, center and Nyquist.
+    // Generate a cut by reciprocating the minimum-phase boost.
+    w=2*$pi*min(hz,srate*.475)/srate; a=10^(abs(db)/40);
+    d=1/(2*q*a); r=exp(-d*w);
+    d<=1 ? p1=-2*r*cos(w*sqrt(1-d*d))
+         : p1=-(exp(w*(-d+sqrt(d*d-1)))+exp(w*(-d-sqrt(d*d-1))));
+    p2=r*r; d0=1+p1+p2; dn=1-p1+p2;
+    x=$pi/w; ny=sqrt(((1-x*x)^2+(a*x/q)^2)/((1-x*x)^2+(x/(q*a))^2));
+    n0=d0; nn=dn*ny; sum=(n0+nn)*.5; b1=(n0-nn)*.5;
+    c=cos(w); s=sin(w);
+    den=(p1+(1+p2)*c)^2+((1-p2)*s)^2;
+    disc=max(0,(a^4*den-(b1+sum*c)^2)/(s*s));
+    b0=(sum+sqrt(disc))*.5; b2=sum-b0;
+    db>0 ? section(b0,b1,b2,1,p1,p2) : section(1,p1,p2,b0,b1,b2);
+  );
+);
+function shelf(hz,db,high) local(g,dc,hf,x,m,n,t) (
+  db != 0 ? (
+    g=10^(db/20); dc=high ? 1 : g; hf=high ? g : 1;
+    x=srate/(2*hz); n=sqrt((dc*dc+hf*hf*x*x*dc/hf)/(1+x*x*dc/hf));
+    x=min(.8*srate/2,hz)/hz;
+    m=(dc*dc+hf*hf*x*x*dc/hf)/(1+x*x*dc/hf);
+    t=sqrt((m-dc*dc)/(n*n-m))/tan($pi*hz*x/srate);
+    section(dc+n*t,dc-n*t,0,1+t,1-t,0);
+  );
+);
+function cut(hz,highpass,poles) local(t,q,d) (
+  hz > 0 ? (
+    t=tan($pi*min(hz,srate*.485)/srate);
+    poles%2 ? (highpass ? section(1,-1,0,1+t,t-1,0) : section(t,t,0,1+t,t-1,0));
+    poles>=2 ? (
+      q=poles==3 ? 1 : sqrt(.5); d=t*t;
+      highpass ? section(1,-2,1,1+t/q+d,2*(d-1),1-t/q+d)
+               : section(d,2*d,d,1+t/q+d,2*(d-1),1-t/q+d);
+    );
+  );
+);
+function presence(l,c,db) local(x,g,r,rn,rd) (
+  db != 0 ? (
+    // Solve potentiometer position from the requested resonant gain.
+    g=10^(abs(db)/20); x=.25;
+    loop(6,
+      r=2850+10000*x*(1-x);
+      x=max(0,min(.5,x-(r+23200*(1-x)-g*(r+23200*x)) /
+           ((1-g)*10000*(1-2*x)-23200*(1+g))));
+    );
+    db<0 ? x=1-x;
+    r=2850+10000*x*(1-x); rn=r+23200*(1-x); rd=r+23200*x;
+    bell(1/(2*$pi*sqrt(l*c)),20*log10(rn/rd),sqrt(l/c)/sqrt(rn*rd));
+  );
+);
+function process_stereo(bank,l,r) local(p,yl,yr) (
+  p=bank+1;
+  loop(bank[0],
+    yl=p[0]*l+p[5]; yr=p[0]*r+p[6];
+    p[5]=p[1]*l-p[3]*yl+p[7]; p[6]=p[1]*r-p[3]*yr+p[8];
+    p[7]=p[2]*l-p[4]*yl; p[8]=p[2]*r-p[4]*yr;
+    l=yl; r=yr; p+=9;
+  );
+  result_l=l; result_r=r;
+);
+
+function load_hot(bank) (hot_count=bank[0]; s0_b0=bank[1]; s0_b1=bank[2]; s0_b2=bank[3]; s0_a1=bank[4]; s0_a2=bank[5]; s0_l1=bank[6]; s0_r1=bank[7]; s0_l2=bank[8]; s0_r2=bank[9]; s1_b0=bank[10]; s1_b1=bank[11]; s1_b2=bank[12]; s1_a1=bank[13]; s1_a2=bank[14]; s1_l1=bank[15]; s1_r1=bank[16]; s1_l2=bank[17]; s1_r2=bank[18]; s2_b0=bank[19]; s2_b1=bank[20]; s2_b2=bank[21]; s2_a1=bank[22]; s2_a2=bank[23]; s2_l1=bank[24]; s2_r1=bank[25]; s2_l2=bank[26]; s2_r2=bank[27]; s3_b0=bank[28]; s3_b1=bank[29]; s3_b2=bank[30]; s3_a1=bank[31]; s3_a2=bank[32]; s3_l1=bank[33]; s3_r1=bank[34]; s3_l2=bank[35]; s3_r2=bank[36];);
+function save_hot(bank) (bank[6]=s0_l1; bank[7]=s0_r1; bank[8]=s0_l2; bank[9]=s0_r2; bank[15]=s1_l1; bank[16]=s1_r1; bank[17]=s1_l2; bank[18]=s1_r2; bank[24]=s2_l1; bank[25]=s2_r1; bank[26]=s2_l2; bank[27]=s2_r2; bank[33]=s3_l1; bank[34]=s3_r1; bank[35]=s3_l2; bank[36]=s3_r2;);
+function process_hot(l,r) local(p,yl,yr) (hot_count>0 ? (
+          yl=s0_b0*l+s0_l1; yr=s0_b0*r+s0_r1;
+          s0_l1=s0_b1*l-s0_a1*yl+s0_l2; s0_r1=s0_b1*r-s0_a1*yr+s0_r2;
+          s0_l2=s0_b2*l-s0_a2*yl; s0_r2=s0_b2*r-s0_a2*yr;
+          l=yl; r=yr;);
+hot_count>1 ? (
+          yl=s1_b0*l+s1_l1; yr=s1_b0*r+s1_r1;
+          s1_l1=s1_b1*l-s1_a1*yl+s1_l2; s1_r1=s1_b1*r-s1_a1*yr+s1_r2;
+          s1_l2=s1_b2*l-s1_a2*yl; s1_r2=s1_b2*r-s1_a2*yr;
+          l=yl; r=yr;);
+hot_count>2 ? (
+          yl=s2_b0*l+s2_l1; yr=s2_b0*r+s2_r1;
+          s2_l1=s2_b1*l-s2_a1*yl+s2_l2; s2_r1=s2_b1*r-s2_a1*yr+s2_r2;
+          s2_l2=s2_b2*l-s2_a2*yl; s2_r2=s2_b2*r-s2_a2*yr;
+          l=yl; r=yr;);
+hot_count>3 ? (
+          yl=s3_b0*l+s3_l1; yr=s3_b0*r+s3_r1;
+          s3_l1=s3_b1*l-s3_a1*yl+s3_l2; s3_r1=s3_b1*r-s3_a1*yr+s3_r2;
+          s3_l2=s3_b2*l-s3_a2*yl; s3_r2=s3_b2*r-s3_a2*yr;
+          l=yl; r=yr;);
+hot_count>4 ? (
+          p=active_bank+37;
+          loop(hot_count-4,
+            yl=p[0]*l+p[5]; yr=p[0]*r+p[6];
+            p[5]=p[1]*l-p[3]*yl+p[7]; p[6]=p[1]*r-p[3]*yr+p[8];
+            p[7]=p[2]*l-p[4]*yl; p[8]=p[2]*r-p[4]*yr; l=yl; r=yr; p+=9;);); result_l=l; result_r=r;);
+function magnetize(v) instance(history,loss) local(rhs,z,y,delta) (
+  // Trapezoidal integration of e = d(flux)/dt + winding loss.
+  // The cubic magnetizing current gives level-dependent inductance.
+  rhs=history+step*v;
+  z=rhs-step*loss;
+  !economy || abs(z)>stiff_limit ? (
+    delta=(z+scaled_loss*z*(1+z*z)-rhs)/(1+scaled_loss*(1+3*z*z));
+    z-=delta;
+    abs(delta)>0.000000000001 ? (
+      delta=(z+scaled_loss*z*(1+z*z)-rhs)/(1+scaled_loss*(1+3*z*z));
+      z-=delta;
+      abs(delta)>0.000000000001 ? loop(2,z-=(z+scaled_loss*z*(1+z*z)-rhs)/(1+scaled_loss*(1+3*z*z)););
+    );
+  );
+  loss=damping*z*(1+z*z); y=v-loss;
+  history=rhs+step*(y-loss); y;
+);
+function configure() (
+  memset(write_bank,0,256);
+  
+  
+  1248[min(1,max(0,floor(slider9+.5)))] ? (
+    cut(1216[min(4,max(0,floor(slider8+.5)))],1,3);
+shelf(1056[min(3,max(0,floor(slider6+.5)))],slider7,0);
+shelf(12000,slider3,1);
+1120[min(5,max(0,floor(slider4+.5)))]==0 ? presence(2,0.000000100000,slider5);
+1120[min(5,max(0,floor(slider4+.5)))]==1 ? presence(1,0.000000047000,slider5);
+1120[min(5,max(0,floor(slider4+.5)))]==2 ? presence(0.45,0.000000022000,slider5);
+1120[min(5,max(0,floor(slider4+.5)))]==3 ? presence(0.2,0.000000012200,slider5);
+1120[min(5,max(0,floor(slider4+.5)))]==4 ? presence(0.2,0.000000004700,slider5);
+1120[min(5,max(0,floor(slider4+.5)))]==5 ? presence(0.2,0.000000002420,slider5);
+  );
+  
+);
+1056[0]=35;
+1056[1]=60;
+1056[2]=110;
+1056[3]=220;
+1120[0]=0;
+1120[1]=1;
+1120[2]=2;
+1120[3]=3;
+1120[4]=4;
+1120[5]=5;
+1216[0]=0;
+1216[1]=50;
+1216[2]=80;
+1216[3]=160;
+1216[4]=300;
+1248[0]=0;
+1248[1]=1;
+1280[0]=0;
+1280[1]=1;
+1376[0]=0;
+1376[1]=1;
+
+step=$pi*50/(0.7*srate); damping=3*0.7/50;
+scaled_loss=step*damping;
+limit_term=.025/scaled_loss-1;
+stiff_limit=limit_term<=0 ? -1 : limit_term/(0+sqrt(0^2+3*1*limit_term));
+slew=1-exp(-1/(.005*srate));
+gain=10^(slider1/20); output_gain=10^(slider2/20); wet=1280[min(1,max(0,floor(slider10+.5)))];
+economy=1376[min(1,max(0,floor(0+.5)))]; active_bank=0; write_bank=active_bank; configure(); load_hot(active_bank);
+7500[1]=slider6; 7500[2]=slider7; 7500[3]=slider4; 7500[4]=slider5; 7500[5]=slider3; 7500[6]=slider8; 7500[7]=slider9; pending=0; fade=0;
+fade_length=max(16,ceil(.008*srate));
+
+pdc_delay=0; slider16=0;
+@slider
+(slider6!=7500[1] || slider7!=7500[2] || slider4!=7500[3] || slider5!=7500[4] || slider3!=7500[5] || slider8!=7500[6] || slider9!=7500[7]) ? (pending=1; 7500[1]=slider6; 7500[2]=slider7; 7500[3]=slider4; 7500[4]=slider5; 7500[5]=slider3; 7500[6]=slider8; 7500[7]=slider9;);
+gain_target=10^(slider1/20); output_target=10^(slider2/20);
+wet_target=1280[min(1,max(0,floor(slider10+.5)))]; economy=1376[min(1,max(0,floor(0+.5)))];
+
+@block
+pending && fade==0 ? (
+  save_hot(active_bank); write_bank=256-active_bank; configure(); fade=fade_length; pending=0;
+);
+moving=abs(gain_target-gain)+abs(output_target-output_gain)+abs(wet_target-wet)>0.000000000001;
+!moving ? (gain=gain_target; output_gain=output_target; wet=wet_target;);
+@sample
+moving ? (gain+=(gain_target-gain)*slew; output_gain+=(output_target-output_gain)*slew;
+wet+=(wet_target-wet)*slew;);
+0<.5 ? (
+spl0*=gain; spl1*=gain;
+spl0+=wet*(magL.magnetize(spl0)-spl0); spl1+=wet*(magR.magnetize(spl1)-spl1);
+);
+fade>0 ? process_stereo(active_bank,spl0,spl1) : process_hot(spl0,spl1); 
+left=result_l; right=result_r;
+fade>0 ? (
+  mix=(fade_length-fade+1)/fade_length;
+  process_stereo(write_bank,spl0,spl1);
+  
+  left+=mix*(result_l-left); right+=mix*(result_r-right);
+  fade-=1; fade==0 ? (active_bank=write_bank; load_hot(active_bank););
+);
+spl0=left*output_gain; spl1=right*output_gain;

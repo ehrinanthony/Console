@@ -1,0 +1,128 @@
+{
+  "version": "6.45",
+  "native_processing_layout": "PASS: Stage order, controls, bypass, rollback, migration, automation, EQ Pre recall and native renders.",
+  "combined_channel_audio": [
+    {
+      "model": "0",
+      "eq_pre": "0",
+      "max_sample_error": 0.0
+    },
+    {
+      "model": "0",
+      "eq_pre": "1",
+      "max_sample_error": 0.0
+    },
+    {
+      "model": "1",
+      "eq_pre": "0",
+      "max_sample_error": 0.0
+    },
+    {
+      "model": "1",
+      "eq_pre": "1",
+      "max_sample_error": 0.0
+    }
+  ],
+  "split_stage_audio": [
+    {
+      "mode": "80",
+      "rate": 44100,
+      "max_sample_error": 5.467848396278896e-15
+    },
+    {
+      "mode": "80",
+      "rate": 48000,
+      "max_sample_error": 6.453171330633722e-15
+    },
+    {
+      "mode": "80",
+      "rate": 96000,
+      "max_sample_error": 1.9359513991901167e-14
+    },
+    {
+      "mode": "2448",
+      "rate": 44100,
+      "max_sample_error": 2.914335439641036e-15
+    },
+    {
+      "mode": "2448",
+      "rate": 48000,
+      "max_sample_error": 3.0808688933348094e-15
+    },
+    {
+      "mode": "2448",
+      "rate": 96000,
+      "max_sample_error": 9.922618282587337e-15
+    },
+    {
+      "mode": "A-Range",
+      "rate": 44100,
+      "max_sample_error": 9.001133172148457e-14
+    },
+    {
+      "mode": "A-Range",
+      "rate": 48000,
+      "max_sample_error": 1.2825504547286926e-13
+    },
+    {
+      "mode": "A-Range",
+      "rate": 96000,
+      "max_sample_error": 2.8246849304025545e-13
+    },
+    {
+      "mode": "ISA",
+      "rate": 44100,
+      "max_sample_error": 1.554312234475219e-14
+    },
+    {
+      "mode": "ISA",
+      "rate": 48000,
+      "max_sample_error": 1.8519907829528393e-14
+    },
+    {
+      "mode": "ISA",
+      "rate": 96000,
+      "max_sample_error": 4.5699555251133006e-14
+    },
+    {
+      "mode": "80 bus Gain-Filters-Compressor-EQ",
+      "rate": 44100,
+      "max_sample_error": 8.534839501805891e-16
+    },
+    {
+      "mode": "80 bus Gain-Filters-Compressor-EQ",
+      "rate": 48000,
+      "max_sample_error": 9.298117831235686e-16
+    },
+    {
+      "mode": "80 bus Gain-Filters-Compressor-EQ",
+      "rate": 96000,
+      "max_sample_error": 1.880440247958859e-15
+    }
+  ],
+  "other_modes_audit": {
+    "modes": [
+      "4000 (Brown, Black, Pink)",
+      "610",
+      "API (550A and 550B)",
+      "A-Range",
+      "ISA"
+    ],
+    "native_render_checks": 94,
+    "offline_control_checks": 97,
+    "classic_sample_rates": [
+      32000,
+      44100,
+      48000,
+      96000,
+      192000
+    ],
+    "native_sample_rate": 48000,
+    "eq_bypass": "passed",
+    "compressor_bypass_and_stereo_linking": "passed",
+    "control_binding_and_mode_recall": "passed",
+    "failures": [],
+    "production_files_changed": false,
+    "limitations": "Functional generated-signal checks, not hardware-fidelity or live ASIO performance certification."
+  }
+}

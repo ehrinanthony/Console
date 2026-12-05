@@ -1,5 +1,5 @@
 {
-  "version": "6.44",
+  "version": "6.45",
   "files": [
     {
       "path": "ColorThemes/Ehrin Stage Mixer.ReaperThemeZip",
@@ -18,13 +18,13 @@
     },
     {
       "path": "Effects/Ehrin/console80_channel.jsfx",
-      "bytes": 1078,
-      "sha256": "458ba009e5b32b2a398cf5df11e9c700946ff9cd19741ea6168d228cf15f774f"
+      "bytes": 9479,
+      "sha256": "91fb31af3c1a63d2d4e716651dfa9145393f0c2b6e30545c915c5114eaf5bf4d"
     },
     {
       "path": "Effects/Ehrin/console80_sub.jsfx",
-      "bytes": 1086,
-      "sha256": "689579a42f88bd412d6714bf7c79b66d3f51561815e39afc5ac5cd66e26196df"
+      "bytes": 10921,
+      "sha256": "686f97857e6d6b5a435fec725f3917280cc078014410e8abb572f8291295a956"
     },
     {
       "path": "Effects/Ehrin/console_detector_table.txt",
@@ -33,8 +33,8 @@
     },
     {
       "path": "Effects/Ehrin/console_eq.jsfx",
-      "bytes": 86437,
-      "sha256": "00184c30c52e310402a78e3f329a9ec6f046c8d3b5b38e4816bfc7f482bbab4b"
+      "bytes": 89044,
+      "sha256": "37313aea39cbb0aab28d93897ac092f32d7900bb60e7bb623e8a0bf919e58976"
     },
     {
       "path": "Effects/Ehrin/console_filters.jsfx",
@@ -58,8 +58,18 @@
     },
     {
       "path": "Effects/Ehrin Classics/2448-EQ.jsfx",
-      "bytes": 30253,
-      "sha256": "762d7fcabed0a4f36ccaee0a20dae8226339ebf4433deb550bba532ef2a342ed"
+      "bytes": 30408,
+      "sha256": "0d79e0c060b8d534700e3270f77df9296118d46a9150a9afec36fed8aec96f20"
+    },
+    {
+      "path": "Effects/Ehrin Classics/2448-Filters.jsfx",
+      "bytes": 6415,
+      "sha256": "9fb0fc68e93406d1b93ad5f2a13811a657f88d665508f2dd64ebb9bd8ec2a898"
+    },
+    {
+      "path": "Effects/Ehrin Classics/2448-Gain.jsfx",
+      "bytes": 1419,
+      "sha256": "1a95b4b52981bccbfe50b50efd6d83a90b86c22dae4da025cf42656fcfd401fb"
     },
     {
       "path": "Effects/Ehrin Classics/2448-Input.jsfx",
@@ -87,6 +97,16 @@
       "sha256": "09cb265a490d2212224676d39fd0fb7513b76681ac102636c7fc2f997aab0a06"
     },
     {
+      "path": "Effects/Ehrin Classics/80-Filters.jsfx",
+      "bytes": 6451,
+      "sha256": "81a194aab6eebc2b9361878501466c2836ebb10e5979c7137d9777e467a220ff"
+    },
+    {
+      "path": "Effects/Ehrin Classics/80-Gain.jsfx",
+      "bytes": 1415,
+      "sha256": "a94a550cf63788896e4946148f1e7357073f57c4c43d3d2928ab235fa86336bd"
+    },
+    {
       "path": "Effects/Ehrin Classics/8024-EQ.jsfx",
       "bytes": 9135,
       "sha256": "1eb1c76005723ed6a45f07a9f4ee7fb8f849155fd0d524530f5ed1c76d9a5ab1"
@@ -98,8 +118,18 @@
     },
     {
       "path": "Effects/Ehrin Classics/A-Range-EQ.jsfx",
-      "bytes": 10096,
-      "sha256": "b1b16a7996b86aeba037a21e8b095e9552c5c6f2e3d1ebb39ac3d776eb591533"
+      "bytes": 10336,
+      "sha256": "e1cb60839a6ee75bd09487acd61da1f5457ebb652e9d8ce21f5659f0e4203999"
+    },
+    {
+      "path": "Effects/Ehrin Classics/A-Range-Filters.jsfx",
+      "bytes": 6699,
+      "sha256": "93f287db224cf9e989526e9d58cd89d404785fe6c7e82b12e943ee89e5cd8850"
+    },
+    {
+      "path": "Effects/Ehrin Classics/A-Range-Gain.jsfx",
+      "bytes": 1420,
+      "sha256": "4d41e9ce56af9e3f758aab3fddec6714485fad7303c849efcabcaf4afaec42e0"
     },
     {
       "path": "Effects/Ehrin Classics/A-Range-Input.jsfx",
@@ -112,14 +142,24 @@
       "sha256": "c29377720d83444fc22c3d37520b94d479b1f04d089e756f5d72cacfee25f7fa"
     },
     {
+      "path": "Effects/Ehrin Classics/ISA-Filters.jsfx",
+      "bytes": 6592,
+      "sha256": "f9813b020589f821200cb8ab18014c86550543de51da9aa9eb5659f53452d18b"
+    },
+    {
+      "path": "Effects/Ehrin Classics/ISA-Gain.jsfx",
+      "bytes": 1706,
+      "sha256": "2ddf64f042370ec6810d14322f70432b7477d35e5b8a4e8a6665b7e31ffcee7e"
+    },
+    {
       "path": "Effects/Ehrin Classics/ISA-Input.jsfx",
       "bytes": 2056,
       "sha256": "bc56678d7a9acb9b2e556881578446e23fd8e38444c90c021103b01fd1ed88fa"
     },
     {
       "path": "Effects/Ehrin Classics/ISA110-EQ.jsfx",
-      "bytes": 10211,
-      "sha256": "e6f4870f01149cbe90f9119cbbd9d6925035ebe8f5018c86610e8a5547f3baec"
+      "bytes": 10383,
+      "sha256": "55197f537130df301d192ce8a2fffc399518ce9625e4697334774bdc2412cee6"
     },
     {
       "path": "Effects/Ehrin Classics/ISA130-Bus.jsfx",
@@ -138,8 +178,8 @@
     },
     {
       "path": "Install Ehrin Stage Mixer.lua",
-      "bytes": 7391,
-      "sha256": "541b89fb90298b26c17e285679471c54669e00485bc754afafd4226291d207a6"
+      "bytes": 7800,
+      "sha256": "9d90ea6ec8544a2e3f793080facb393d0653b71fcf4169386ace83893a53f470"
     },
     {
       "path": "LICENSE",
@@ -148,13 +188,13 @@
     },
     {
       "path": "Processing Notes.md",
-      "bytes": 31919,
-      "sha256": "51673985cb42991be184f79263a4910cb5e336d2a4d4d24978ed7d7f90c0b2e3"
+      "bytes": 35036,
+      "sha256": "3d229ec3b5b74b32ac5045351b4a8a885ae8b300ad57eb14cda1a33bc7cf0091"
     },
     {
       "path": "Read Me.txt",
-      "bytes": 27918,
-      "sha256": "7ff7de62c6a13941738a9e67edd62423572aa40a2f4d46f24c1d2b9a6a5ecc71"
+      "bytes": 28469,
+      "sha256": "1c4a928fa236e95e32048bab48cdf687938511c9a86dd21f2528147e32bcabc1"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/classic/2448-hardware.png",
@@ -388,13 +428,13 @@
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/classic_ui.lua",
-      "bytes": 35675,
-      "sha256": "a73f7c268081f5aa20f05764a61e928b8fb351d9daf86c8de198fb6e32022b23"
+      "bytes": 35741,
+      "sha256": "1c65f24ef549d27b7cfead23a0f34d2710f46ab8d47e8873243757305f37a3b9"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/console.lua",
-      "bytes": 24819,
-      "sha256": "dba8e8b4754bb4ef1eabb62abf21c46096698aed37866a620d45d0e37bd911b9"
+      "bytes": 26074,
+      "sha256": "5ce9a8e5045876eaa35fd155fef0b610208146ddad98b98910862c83dae63314"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/Convert Sub-Master Tracks.lua",
@@ -403,13 +443,13 @@
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/Ehrin Stage Mixer.lua",
-      "bytes": 71859,
-      "sha256": "4f2a50f7122f280d741df888b1eac9822a0b8900439666b9b992152cc1797f9a"
+      "bytes": 71891,
+      "sha256": "9cbf2d6d30ae8548b3d3c245722e32f7baf67a826dd429770ac571bcbe83b48c"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/engine.lua",
-      "bytes": 8421,
-      "sha256": "15eee9b3c8b6d4c8eb02b8e36fd76595bda63d16829d0eb2d0c5cb502a7ae7ca"
+      "bytes": 8464,
+      "sha256": "561d40f24f2b2157825ab378db47431fc3b09fd306ee7d2d36d17dd7cafa15c8"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/fader-handle.png",
@@ -418,8 +458,8 @@
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/modes.lua",
-      "bytes": 11286,
-      "sha256": "33e9191ce6f8e6fc7b0db20bab1ee217e91066f47cbcccfe2dd2dc506d5c9d07"
+      "bytes": 11990,
+      "sha256": "60dffe8cdafc0f35d4a4207efd34b8019d593b6ea7eb6969b3891e7b63baedb3"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/monitor-sends.png",
@@ -443,13 +483,18 @@
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/Processing Notes.md",
-      "bytes": 31919,
-      "sha256": "51673985cb42991be184f79263a4910cb5e336d2a4d4d24978ed7d7f90c0b2e3"
+      "bytes": 35036,
+      "sha256": "3d229ec3b5b74b32ac5045351b4a8a885ae8b300ad57eb14cda1a33bc7cf0091"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/processing_stages.lua",
+      "bytes": 8601,
+      "sha256": "b209f342bb4d68d00de359094b11274b04113784abe60725565e03f482476cd4"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/Read Me.txt",
-      "bytes": 27918,
-      "sha256": "7ff7de62c6a13941738a9e67edd62423572aa40a2f4d46f24c1d2b9a6a5ecc71"
+      "bytes": 28469,
+      "sha256": "1c4a928fa236e95e32048bab48cdf687938511c9a86dd21f2528147e32bcabc1"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/ui2448.lua",

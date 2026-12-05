@@ -9,7 +9,7 @@ lua=LuaRuntime()
 for path in PKG.rglob('*.lua'):
     lua.execute('assert(load(...))',path.read_text(encoding='utf-8-sig'))
 manifest=json.loads((PKG/'Release Manifest.json').read_text(encoding='utf-8'))
-assert manifest['version']=='6.44'
+assert manifest['version']=='6.45'
 for entry in manifest['files']:
     p=PKG/entry['path']
     assert p.is_file(),entry['path']
@@ -22,7 +22,7 @@ expected={p.relative_to(PKG).as_posix() for folder in ['Scripts','Effects','Colo
 assert listed==expected,{'missing':sorted(expected-listed),'extra':sorted(listed-expected)}
 for name in ['monitor_controls.lua','monitor_icon.lua']:
     assert 'Scripts/Ehrin Stage Mixer/'+name in listed
-checks=['input4000_integration.py','channel_modes_check.py','mixed_mode_layout_check.py','classic_console_controls.py','mode_artwork_cache_check.py']
+checks=['input4000_integration.py','channel_modes_check.py','mixed_mode_layout_check.py','classic_console_controls.py','mode_artwork_cache_check.py','eq_pre_layout_check.py']
 if sys.platform=='win32':checks.append('native_menu_bridge_test.py')
 env=dict(os.environ,PYTHONUTF8='1')
 for name in checks:subprocess.run([sys.executable,'-X','utf8',str(ROOT/'tests'/name)],check=True,cwd=ROOT,env=env)

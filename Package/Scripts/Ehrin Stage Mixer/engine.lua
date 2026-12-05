@@ -200,4 +200,5 @@ local dir=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
 dofile(dir..'console.lua')(M,R)
 dofile(dir..'classic_fx.lua')(M,R,dir)
 dofile(dir..'modes.lua')(M,R)
+dofile(dir..'processing_stages.lua')(M,R)
 return M

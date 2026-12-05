@@ -132,38 +132,60 @@ function M.input4000_enable(t,on)
  if fx<0 and not on then return end
  fx=M.input4000_ensure(t);R.TrackFX_SetEnabled(t,fx,on)
 end
-function M.dynamics_fx(t)
- local cache=frameCache and frameCache.fx[t]
- if cache and cache.dynamics~=nil then return cache.dynamics end
- local fx=R.TrackFX_AddByName(t,'JS: Ehrin/channel_dynamics.jsfx',false,0)
- if frameCache then
-  frameCache.fx[t]=cache or {}
-  frameCache.fx[t].dynamics=fx
+function M.legacy_dynamics(t)
+ for i=0,R.TrackFX_GetCount(t)-1 do
+  local _,id=R.TrackFX_GetNamedConfigParm(t,i,'fx_ident')
+  if (id or ''):gsub('\\','/'):match('Ehrin/channel_dynamics%.jsfx$') then return i end
  end
- return fx
+ return -1
 end
+function M.dynamics_fx(t)return find_custom(t,'eq')end
 M.dyn_specs={
  [0]={0,1,0}, {1,20.1,1,true}, {-20,10,0}, {.1,4,.4,true}, {0,1,0},
- {-30,10,-20}, {0,40,0}, {.1,4,.4,true}, {0,1,0}, {0,1,0}
+ {-30,10,-20}, {0,40,0}, {.1,4,.4,true}, {0,1,0}, {0,1,0},
+ [12]={0,1,0}
 }
+function M.channel_upgrade(t)
+ if M.is_bus(t) or t==R.GetMasterTrack(0) then return end
+ local legacy=M.legacy_dynamics(t);if legacy<0 then return end
+ local oldGuid=R.TrackFX_GetFXGUID(t,legacy)
+ local values={};for p=0,9 do values[p]=R.TrackFX_GetParam(t,legacy,p)end
+ local active=R.TrackFX_GetEnabled(t,legacy)
+ local remembered=ext(t,'mode_bypass_'..oldGuid)
+ if M.track_mode(t)~='4000' and remembered~='' then active=remembered=='1' end
+ local eq=find_custom(t,'eq')
+ if eq<0 then M.set_model(t,M.model(t));eq=find_custom(t,'eq')end
+ local eqGuid=R.TrackFX_GetFXGUID(t,eq)
+ local eqActive=R.TrackFX_GetEnabled(t,eq)
+ local eqRemembered=ext(t,'mode_bypass_'..eqGuid)
+ if M.track_mode(t)~='4000' and eqRemembered~='' then eqActive=eqRemembered=='1' end
+ for i=0,R.TrackFX_GetCount(t)-1 do if R.TrackFX_GetFXGUID(t,i)==oldGuid then legacy=i end end
+ for p=0,9 do
+  R.TrackFX_SetParam(t,eq,24+p,values[p])
+  if M.copy_stage_envelope then M.copy_stage_envelope(t,legacy,p,eq,24+p)end
+ end
+ if not active then R.TrackFX_SetParam(t,eq,24,0)end
+ if not eqActive then R.TrackFX_SetParam(t,eq,15,0)end
+ R.TrackFX_SetParam(t,eq,36,eq<legacy and 1 or 0)
+ R.TrackFX_SetEnabled(t,eq,active or eqActive)
+ ext(t,'mode_bypass_'..eqGuid,(active or eqActive) and '1' or '0')
+ R.TrackFX_Delete(t,legacy);M.end_frame()
+end
 function M.dyn_read(t,p)
- local fx=M.dynamics_fx(t)
- if fx<0 then return M.dyn_specs[p] and M.dyn_specs[p][3] or 0 end
- if (p==0 or p>=10) and not R.TrackFX_GetEnabled(t,fx) then return 0 end
- return R.TrackFX_GetParam(t,fx,p)
+ local legacy=M.legacy_dynamics(t)
+ local fx=legacy>=0 and legacy or M.dynamics_fx(t)
+ if fx<0 or legacy>=0 and p==12 then return M.dyn_specs[p] and M.dyn_specs[p][3] or 0 end
+ if (p==0 or p==10 or p==11) and not R.TrackFX_GetEnabled(t,fx) then return 0 end
+ return R.TrackFX_GetParam(t,fx,legacy>=0 and p or 24+p)
 end
 function M.dyn_write(t,p,v)
  if not M.valid(t) or M.is_bus(t) or t==R.GetMasterTrack(0) or M.track_mode(t)~='4000' then return end
+ M.channel_upgrade(t)
  local fx=M.dynamics_fx(t)
- if fx<0 then
-  local eq=M.find(t,'eq')
-  fx=R.TrackFX_AddByName(t,'JS: Ehrin/channel_dynamics.jsfx',false,eq>=0 and -1000-eq or -1)
-  assert(fx>=0,'Install the Channel Dynamics effect before using these controls.')
-  if frameCache then frameCache.fx[t]=nil end
- end
- R.TrackFX_SetParam(t,fx,p,v)
- if p==0 and v==1 then R.TrackFX_SetEnabled(t,fx,true) end
- R.TrackFX_EndParamEdit(t,fx,p)
+ if fx<0 then M.set_model(t,M.model(t));fx=M.dynamics_fx(t)end
+ R.TrackFX_SetParam(t,fx,24+p,v)
+ if p==0 and v==1 then R.TrackFX_SetEnabled(t,fx,true)end
+ R.TrackFX_EndParamEdit(t,fx,24+p)
 end
 -- Internal FIR oversampling preserves the audible band. Existing host choices
 -- remain untouched unless the user explicitly selects recommended quality.

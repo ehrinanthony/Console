@@ -1,0 +1,39 @@
+desc:Console 2448 Saturation And Gain
+slider1:0<-24,24,.1>Input Gain (dB)
+slider2:1<0,1,1{Out,In}>Color
+slider3:0<0,1,1{Reference,Economy}>Transformer Solver
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+@init
+function magnetize(v) instance(history,loss) local(rhs,z,y,delta) (
+  // Trapezoidal integration of e = d(flux)/dt + winding loss.
+  // The cubic magnetizing current gives level-dependent inductance.
+  rhs=history+step*v;
+  z=rhs-step*loss;
+  !economy || abs(z)>stiff_limit ? (
+    delta=(z+scaled_loss*z*(1+z*z)-rhs)/(1+scaled_loss*(1+3*z*z));
+    z-=delta;
+    abs(delta)>0.000000000001 ? (
+      delta=(z+scaled_loss*z*(1+z*z)-rhs)/(1+scaled_loss*(1+3*z*z));
+      z-=delta;
+      abs(delta)>0.000000000001 ? loop(2,z-=(z+scaled_loss*z*(1+z*z)-rhs)/(1+scaled_loss*(1+3*z*z)););
+    );
+  );
+  loss=damping*z*(1+z*z); y=v-loss;
+  history=rhs+step*(y-loss); y;
+);
+step=$pi*50/(0.65*srate); damping=3*0.65/50;
+scaled_loss=step*damping;
+limit_term=.025/scaled_loss-1;
+stiff_limit=limit_term<=0 ? -1 : limit_term/(0+sqrt(0^2+3*1*limit_term));
+slew=1-exp(-1/(.005*srate));
+gain=10^(slider1/20);wet=slider2;economy=slider3;
+@slider
+gain_target=10^(slider1/20);wet_target=slider2;economy=slider3;
+@block
+@sample
+gain+=(gain_target-gain)*slew;wet+=(wet_target-wet)*slew;
+spl0*=gain;spl1*=gain;
+spl0+=wet*(magL.magnetize(spl0)-spl0);spl1+=wet*(magR.magnetize(spl1)-spl1);

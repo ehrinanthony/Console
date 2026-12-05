@@ -28,6 +28,7 @@ slider24:0<-24,24,0.1>Output trim (dB)
 slider25:0<0,1,1{Reference,Economy}>Transformer solver
 slider26:-120<-120,24,0.01>-Input meter (dB)
 slider64:0<0,1,1{Internal,External}>-Input Stage Location
+slider63:0<0,1,1{Internal,External}>-Filter Stage Location
 in_pin:Left
 in_pin:Right
 out_pin:Left
@@ -287,7 +288,7 @@ function configure() (
 1152[min(1,max(0,floor(slider4+.5)))] ? shelf((1088[min(4,max(0,floor(slider2+.5)))]*(10^(abs(1120[min(10,max(0,floor(slider3+.5)))])/40))/(50*(.002387+.0007859*abs(1120[min(10,max(0,floor(slider3+.5)))])))),1120[min(10,max(0,floor(slider3+.5)))],0) : bell(1088[min(4,max(0,floor(slider2+.5)))],1120[min(10,max(0,floor(slider3+.5)))],(.256+.05026*abs(1120[min(10,max(0,floor(slider3+.5)))])-.002014*(abs(1120[min(10,max(0,floor(slider3+.5)))])^2)));
 bell(1184[min(4,max(0,floor(slider5+.5)))],1216[min(10,max(0,floor(slider6+.5)))],(.256+.05026*abs(1216[min(10,max(0,floor(slider6+.5)))])-.002014*(abs(1216[min(10,max(0,floor(slider6+.5)))])^2)));
 1312[min(1,max(0,floor(slider9+.5)))] ? shelf((1248[min(4,max(0,floor(slider7+.5)))]*(435.361+213.105*abs(1280[min(10,max(0,floor(slider8+.5)))]))/(5000*(10^(abs(1280[min(10,max(0,floor(slider8+.5)))])/40)))),1280[min(10,max(0,floor(slider8+.5)))],1) : bell(1248[min(4,max(0,floor(slider7+.5)))],1280[min(10,max(0,floor(slider8+.5)))],(.256+.05026*abs(1280[min(10,max(0,floor(slider8+.5)))])-.002014*(abs(1280[min(10,max(0,floor(slider8+.5)))])^2)));
-1344[min(1,max(0,floor(slider10+.5)))] ? (cut(50,1,1); cut(15000,0,1););
+slider63<.5 ? (1344[min(1,max(0,floor(slider10+.5)))] ? (cut(50,1,1); cut(15000,0,1);););
 );
 1056[min(1,max(0,floor(slider1+.5)))]==1 ? (
 1440[min(1,max(0,floor(slider13+.5)))] ? shelf(1376[min(6,max(0,floor(slider11+.5)))],1408[min(10,max(0,floor(slider12+.5)))],0) : bell(1376[min(6,max(0,floor(slider11+.5)))],1408[min(10,max(0,floor(slider12+.5)))],sqrt(2)*sqrt((abs(1408[min(10,max(0,floor(slider12+.5)))])+2)/8));
@@ -447,6 +448,7 @@ economy=1824[min(1,max(0,floor(slider25+.5)))]; active_bank=0; write_bank=active
 7500[1]=slider1; 7500[2]=slider2; 7500[3]=slider3; 7500[4]=slider4; 7500[5]=slider5; 7500[6]=slider6; 7500[7]=slider7; 7500[8]=slider8; 7500[9]=slider9; 7500[10]=slider10; 7500[11]=slider11; 7500[12]=slider12; 7500[13]=slider13; 7500[14]=slider14; 7500[15]=slider15; 7500[16]=slider16; 7500[17]=slider17; 7500[18]=slider18; 7500[19]=slider19; 7500[20]=slider20; 7500[21]=slider21; 7500[25]=slider25; pending=0; fade=0;
 fade_length=max(16,ceil(.008*srate));
 @slider
+last_filter_location!=slider63 ? (pending=1;last_filter_location=slider63;);
 (slider1!=7500[1] || slider2!=7500[2] || slider3!=7500[3] || slider4!=7500[4] || slider5!=7500[5] || slider6!=7500[6] || slider7!=7500[7] || slider8!=7500[8] || slider9!=7500[9] || slider10!=7500[10] || slider11!=7500[11] || slider12!=7500[12] || slider13!=7500[13] || slider14!=7500[14] || slider15!=7500[15] || slider16!=7500[16] || slider17!=7500[17] || slider18!=7500[18] || slider19!=7500[19] || slider20!=7500[20] || slider21!=7500[21] || slider25!=7500[25]) ? (pending=1; 7500[1]=slider1; 7500[2]=slider2; 7500[3]=slider3; 7500[4]=slider4; 7500[5]=slider5; 7500[6]=slider6; 7500[7]=slider7; 7500[8]=slider8; 7500[9]=slider9; 7500[10]=slider10; 7500[11]=slider11; 7500[12]=slider12; 7500[13]=slider13; 7500[14]=slider14; 7500[15]=slider15; 7500[16]=slider16; 7500[17]=slider17; 7500[18]=slider18; 7500[19]=slider19; 7500[20]=slider20; 7500[21]=slider21; 7500[25]=slider25;);
 gain_target=10^(slider23/20); output_target=10^(slider24/20);
 wet_target=1728[min(1,max(0,floor(slider22+.5)))]; economy=1824[min(1,max(0,floor(slider25+.5)))];

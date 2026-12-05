@@ -1,5 +1,5 @@
 -- Run this file from REAPER's Action List > ReaScript > Load, then Run.
--- Matching payload version 6.44, December 5, 2026. Console.
+-- Matching payload version 6.45, December 5, 2026. Console.
 local R=reaper
 local source=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
 local resource=R.GetResourcePath()..'/'
@@ -8,16 +8,24 @@ local files={
  'Effects/Ehrin Classics/176-Bus.jsfx',
  'Effects/Ehrin Classics/2254-Bus.jsfx',
  'Effects/Ehrin Classics/2448-EQ.jsfx',
+ 'Effects/Ehrin Classics/2448-Filters.jsfx',
+ 'Effects/Ehrin Classics/2448-Gain.jsfx',
  'Effects/Ehrin Classics/2448-Input.jsfx',
  'Effects/Ehrin Classics/2500-Bus.jsfx',
  'Effects/Ehrin Classics/4000-Jensen-Input.jsfx',
  'Effects/Ehrin Classics/610-Input.jsfx',
  'Effects/Ehrin Classics/610A-EQ.jsfx',
+ 'Effects/Ehrin Classics/80-Filters.jsfx',
+ 'Effects/Ehrin Classics/80-Gain.jsfx',
  'Effects/Ehrin Classics/8024-EQ.jsfx',
  'Effects/Ehrin Classics/8024-Input.jsfx',
  'Effects/Ehrin Classics/A-Range-EQ.jsfx',
+ 'Effects/Ehrin Classics/A-Range-Filters.jsfx',
+ 'Effects/Ehrin Classics/A-Range-Gain.jsfx',
  'Effects/Ehrin Classics/A-Range-Input.jsfx',
  'Effects/Ehrin Classics/CB9146-Bus.jsfx',
+ 'Effects/Ehrin Classics/ISA-Filters.jsfx',
+ 'Effects/Ehrin Classics/ISA-Gain.jsfx',
  'Effects/Ehrin Classics/ISA-Input.jsfx',
  'Effects/Ehrin Classics/ISA110-EQ.jsfx',
  'Effects/Ehrin Classics/ISA130-Bus.jsfx',
@@ -87,6 +95,7 @@ local files={
  'Scripts/Ehrin Stage Mixer/monitor_controls.lua',
  'Scripts/Ehrin Stage Mixer/monitor_icon.lua',
  'Scripts/Ehrin Stage Mixer/native.lua',
+ 'Scripts/Ehrin Stage Mixer/processing_stages.lua',
  'Scripts/Ehrin Stage Mixer/ui2448.lua',
  'Scripts/Ehrin Stage Mixer/ui80.lua',
  'UserPlugins/Source.txt',

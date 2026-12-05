@@ -1,3 +1,53 @@
+## Console 6.45 — Processing Order And Separate Filters
+
+4000 regular channels now use one console_eq.jsfx for EQ, compressor and gate.
+The Gain/Dyn panel has an EQ Pre button. Off (default) runs dynamics before EQ;
+On runs EQ before dynamics. The switch is saved per channel and survives mode
+changes. Existing EQ parameter numbers remain unchanged; dynamics occupies
+parameters 25–36 and EQ Pre is parameter 37 in the JSFX slider numbering.
+
+80, 2448/API, A-Range and ISA now have separate Gain and Filters JSFX files.
+New channel chains start with Gain then Filters, followed by the managed EQ.
+Bus chains run Gain, Filters, Compressor, EQ. 80 and 4000 buses retain their
+combined bus compressor/EQ files, with compression before EQ internally.
+API's band-pass operates in 550A mode only; LF/HF bell/shelf buttons remain EQ.
+610 is unchanged because it has no dedicated high-pass or low-pass filters.
+
+Open Console with playback stopped to migrate existing managed tracks. Input
+and filter settings and parameter envelopes are copied to the separate stages;
+internal input/filter processing is then disabled to avoid double processing.
+Standalone EQ instances keep their inline stages by default. Old parameter
+slots remain for compatibility, but migrated input/filter envelopes are active
+on the new stage. Existing separate 4000 dynamics settings and envelopes move
+into its managed EQ, and the old dynamics instance is removed. Each automatic
+track update has an Undo step. Existing projects are not saved by installation.
+
+New filters are inserted directly after Gain. Bus compressors are placed before
+EQ during the initial split. Subsequent manual FX moves and bypass states are
+preserved when switching modes. Failed/cancelled mode changes restore track
+snapshots, including automation and pre-migration effects.
+
+Validation: split-vs-inline stereo comparisons pass at 44.1, 48 and 96 kHz.
+Native Brown/Black combined processing matches separate dynamics/EQ renders
+sample-for-sample in both orders. Native tests cover stage order, control routing,
+bypass recall, duplicate prevention, automation migration, rollback and EQ Pre
+recall. UI checks cover EQ Pre at four zoom levels and twelve panel sizes.
+
+## Mode 80 DSP Repair — December 5, 2026
+
+Mode 80 now processes audio instead of passing it through unchanged. The existing
+8024 EQ/transformer implementation supplies input gain, color, high/low shelves,
+mid EQ and high-pass filtering. The sub-master adds the existing 2254-style
+stereo-linked feedback compressor with threshold, ratio, recovery and makeup.
+Comp Out bypasses both compression and makeup; output trim remains active.
+Parameter numbers, ranges, defaults and effect filenames are preserved.
+These are the project's engineering models, not a new hardware-accuracy claim.
+
+Offline tests cover gain, trim, all EQ bands, high-pass, bypass, color, compression,
+makeup, stereo linking and extreme controls at 32–192 kHz. Native REAPER loaded
+and rendered both processors; +6 dB measured +6.00 dB. Mode recall tests passed.
+Historical references to Mode 80's pending DSP below describe earlier releases.
+
 # Console 6.44 — Per-channel modes
 
 Each track persists its own active mode. The mode switch stages the selected
@@ -5,8 +55,7 @@ managed effect family, bypasses other managed families and preserves their setti
 Unrelated effects are preserved. A top-button selection applies the mode to every
 track and the master. Channel menus affect only the clicked track.
 
-80 mode still uses transparent DSP placeholders. This release changes mode handling
-and panel dispatch, not the DSP algorithms. The 4000 Jensen input stage defaults off.
+Mode 80 now includes active DSP; see the repair notes below. The 4000 Jensen input stage defaults off.
 
 ## Historical processing notes
 

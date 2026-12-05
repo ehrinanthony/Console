@@ -1,5 +1,5 @@
 -- Console families. Only managed track FX participate; instruments, user FX,
--- monitoring FX and routing are never replaced. 80 DSP is intentionally pending.
+-- monitoring FX and routing are never replaced.
 return function(M,R)
 local section='EhrinStageMixer'
 local prefix='P_EXT:EhrinStageMixer.'
@@ -44,7 +44,10 @@ function M.set_plugins_enabled(t,on)
   for i=0,R.TrackFX_GetCount(t)-1 do
    local fam=family(t,i)
    local allowed=not fam or fam==mode and M.classic_allowed(t,mode,i)
-   if allowed and fam=='80' then allowed=i==M.find80(t) end
+   if allowed and fam=='80' then
+    local _,id=R.TrackFX_GetNamedConfigParm(t,i,'fx_ident')
+    if (id or ''):match('console80_')then allowed=i==M.find80(t)end
+   end
    if allowed and fam=='4000' then
     local _,id=R.TrackFX_GetNamedConfigParm(t,i,'fx_ident')
     if (id or ''):match('channel_dynamics%.jsfx$') then allowed=not M.is_bus(t)
@@ -66,13 +69,17 @@ function M.find80(t)
  return -1
 end
 local function add80(t)
- local f=M.find80(t);if f>=0 then return f end
+ local f=M.find80(t);if f>=0 then
+  if M.ensure_stages then M.ensure_stages(t,'80',f);f=M.find80(t)end
+  return f
+ end
  if M.is_sub(t)then ext(t,'role','submaster')end
  local file=M.is_bus(t) and 'console80_sub.jsfx' or 'console80_channel.jsfx'
  f=R.TrackFX_AddByName(t,'JS: Ehrin/'..file,false,-1)
- assert(f>=0,'Could Not Load Console 80 Placeholder: '..file)
+ assert(f>=0,'Could Not Load Console 80 Processor: '..file)
  R.TrackFX_SetEnabled(t,f,false)
- R.TrackFX_SetNamedConfigParm(t,f,'renamed_name',M.is_bus(t) and 'Console 80 Sub-Master (DSP Pending)' or 'Console 80 EQ (DSP Pending)')
+ R.TrackFX_SetNamedConfigParm(t,f,'renamed_name',M.is_bus(t) and 'Console 80 Sub-Master' or 'Console 80 EQ')
+ if M.ensure_stages then M.ensure_stages(t,'80',f,true);f=M.find80(t)end
  return f
 end
 M.spec80={
@@ -101,7 +108,7 @@ function M.control_binding(t,key)
   if not M.classics[mode] or (unit==2 and not M.classic_bus(t)) then return end
   local spec=M.classic_spec(mode,unit,index)
   local id=M.classics[mode][unit]
-  return {lo=spec.lo,hi=spec.hi,get=function()local fx=M.classic_find(t,id);return fx>=0 and R.TrackFX_GetParam(t,fx,index) or spec.default end,
+  return {lo=spec.lo,hi=spec.hi,get=function()if M.classic_read then return M.classic_read(t,mode,unit,index)end;local fx=M.classic_find(t,id);return fx>=0 and R.TrackFX_GetParam(t,fx,index) or spec.default end,
    set=function(v)M.classic_write(t,mode,unit,index,v)end}
  end
  return binding(t,key)
@@ -199,8 +206,11 @@ function M.sync_classic_tracks(project)
    local t=R.GetTrack(project,i)
    local mode=M.track_mode(t,project)
    local id=R.GetTrackGUID(t);seen[id]=mode..(M.classic_bus(t) and 'bus' or 'input')
-   if M.classics[mode] and scan.seen[id]~=seen[id] and (ext(t,'active_mode')~=mode or M.classic_find(t,M.classics[mode][1])<0 or
-       (M.classic_bus(t) and M.classic_find(t,M.classics[mode][2])<0)) then
+   local missingStages=M.stages_ready and not M.stages_ready(t,mode)
+   local legacyDyn=mode=='4000' and not M.is_bus(t) and M.legacy_dynamics and M.legacy_dynamics(t)>=0
+   if scan.seen[id]~=seen[id] and (missingStages or legacyDyn or (M.classics[mode] and
+       (ext(t,'active_mode')~=mode or M.classic_find(t,M.classics[mode][1])<0 or
+        (M.classic_bus(t) and M.classic_find(t,M.classics[mode][2])<0)))) then
     scan.pending[#scan.pending+1]=t
    end
   end
@@ -209,10 +219,13 @@ function M.sync_classic_tracks(project)
  local t=table.remove(scan.pending)
  if t and M.valid(t) then
   local mode=M.track_mode(t,project)
-  if not M.classics[mode] then return end
+  if not M.classics[mode] and mode~='80' and mode~='4000' then return end
   local job=M.mode_begin(mode,project,t)
+  if R.Undo_BeginBlock2 then R.Undo_BeginBlock2(project)end
   local ok,err=pcall(M.mode_step,job)
   if not ok then M.mode_rollback(job);R.MB(tostring(err),'Console',0)end
+  if ok then M.mode_finish(job)end
+  if R.Undo_EndBlock2 then R.Undo_EndBlock2(project,'Update Console Processing Stages',-1)end
  end
 end
 function M.mode_finish(job)

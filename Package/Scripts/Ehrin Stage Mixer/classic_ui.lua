@@ -267,6 +267,7 @@ local function render(mode,t,x,y,z,previousTrack,nextTrack)
  local bus=E.classic_bus(t)
  local fx={E.classic_find(t,ids[1]),bus and E.classic_find(t,ids[2]) or -1}
  local function value(unit,p)
+  if E.classic_read then return E.classic_read(t,mode,unit,p)end
   if fx[unit]>=0 then return R.TrackFX_GetParam(t,fx[unit],p) end
   return E.classic_spec(mode,unit,p).default
  end

@@ -1,0 +1,63 @@
+desc:Ehrin Channel Dynamics
+slider1:0<0,1,1{Out,In}>Dynamics
+slider2:1<1,20.1,0.01>Ratio (fully clockwise = limit)
+slider3:0<-20,10,0.1>Compressor threshold
+slider4:0.4<0.1,4,0.001>Compressor release (s)
+slider5:0<0,1,1{Normal,Fast}>Compressor attack
+slider6:-20<-30,10,0.1>Gate threshold
+slider7:0<0,40,0.1>Gate range
+slider8:0.4<0.1,4,0.001>Gate release (s)
+slider9:0<0,1,1{Gate,Expand}>Gate mode
+slider10:0<0,1,1{Normal,Fast}>Gate attack
+slider11:0<0,80,0.01>-Compression meter
+slider12:0<0,40,0.01>-Gate meter
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+db_to_log = log(10)/20;
+det_decay = exp(-1/(0.004*srate));
+switch_step = 1/(0.003*srate);
+meter_decay = exp(-1/(0.12*srate));
+
+@slider
+slope = slider2 >= 20.095 ? 1 : 1-1/slider2;
+// Quadratic knees anchored by the two 82E10 service alignment readings.
+knee = slider5 ? 32 : 20;
+comp_attack = 20/((slider5 ? 0.003 : 0.030)*srate);
+comp_release = 1-exp(-1/(slider4*srate));
+makeup = 0.5*(10-slider3)*slope;
+gate_open_step = slider10 ? 40/(0.0001*srate) : 30/(0.0015*srate);
+gate_close_step = 40/(slider8*srate);
+// Threshold-dependent Schmitt window. Endpoint values are estimates.
+close_threshold = slider6-(2+0.15*(10-slider6));
+
+@block
+slider11 = meter_c;
+slider12 = meter_g;
+
+@sample
+wet = min(1,max(0,wet+(slider1 ? switch_step : -switch_step)));
+wet > 0 && (slope > 0 || slider7 > 0 || comp_gr > 0.00001 || gate_gr > 0) ? (
+  // Stereo-linked peak envelope. One gain element retains the stereo image.
+  peak = max(max(abs(spl0),abs(spl1)),peak*det_decay);
+  level = 18+log(max(peak,0.000000000001))/db_to_log;
+  over = level-slider3;
+  target = over <= -knee/2 ? 0 : over >= knee/2 ? over : (over+knee/2)^2/(2*knee);
+  target *= slope;
+  target > comp_gr ? comp_gr = min(target,comp_gr+comp_attack)
+                   : comp_gr += (target-comp_gr)*comp_release;
+  level >= slider6 ? opened = 1 : level < close_threshold ? opened = 0;
+  gate_target = opened ? 0 : slider9 ? min(slider7,max(0,close_threshold-level)) : slider7;
+  gate_gr = gate_target < gate_gr ? max(gate_target,gate_gr-gate_open_step)
+                                  : min(gate_target,gate_gr+gate_close_step);
+  gain = exp((makeup-comp_gr-gate_gr)*wet*db_to_log);
+  spl0 *= gain;
+  spl1 *= gain;
+  meter_c = max(comp_gr*wet,meter_c*meter_decay);
+  meter_g = max(gate_gr*wet,meter_g*meter_decay);
+) : (
+  peak = comp_gr = gate_gr = meter_c = meter_g = opened = 0;
+);
