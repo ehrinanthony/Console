@@ -1,0 +1,39 @@
+// Separate rectifiers and D6 diode OR into the shared attack network.
+function linked_source(cvm,sl,sr) local(g,left,right,dl,dr,ls,ld,rs,rd,e) (
+ g=exp(-vcaln*cvm);
+ left=ah*hl+bh*(sl*g-vl);right=ah*hr+bh*(sr*g-vr);
+ dl=abs(left)>.000000000000000000000000000001?-vcaln*bh*sl*g/left:0;
+ dr=abs(right)>.000000000000000000000000000001?-vcaln*bh*sr*g/right:0;
+ lookup(log(max(abs(left),.000000000000000000000000000001))+logscale);ls=source;ld=derivative*dl;
+ lookup(log(max(abs(right),.000000000000000000000000000001))+logscale);rs=source;rd=derivative*dr;
+ ls>14?(ls=14;ld=0;);rs>14?(rs=14;rd=0;);
+ ls>=rs ? (e=exp((rs-ls)/nvt);source=ls+nvt*log((1+e)*.5);derivative=(ld+e*rd)/(1+e);)
+ : (e=exp((ls-rs)/nvt);source=rs+nvt*log((1+e)*.5);derivative=(rd+e*ld)/(1+e););
+);
+// SAMPLE
+sl=(spl0+oldl)*.5;sr=(spl1+oldr)*.5;
+p1=a1*c1;p2=a2*c2;old=c1+c2;
+u0=(p1+p2-b*old/(2*3300000))/bleak;
+mid0=(old+u0)*.5;cvm0=cv*half+mid0*(1-half);
+linked_source(cvm0,sl,sr);f0=source-mid0;j=0;
+f0>0 ? (
+ lower=0;upper=f0/(ra+bj*.5);j=min(upper,max(upper*.05,previous_j));iteration=0;
+ while(
+  mid=mid0+bj*j*.5;cvm=cv*half+mid*(1-half);
+  linked_source(cvm,sl,sr);
+  f=source-mid-ra*j-nvt*log(1+j/isat);
+  abs(f)<.000000001 ? iteration=32 : (
+   f>0?lower=j:upper=j;
+   df=derivative*(1-half)*bj*.5-bj*.5-ra-nvt/(j+isat);
+   candidate=j-f/df;j=candidate>lower && candidate<upper?candidate:(lower+upper)*.5;
+  );
+  iteration+=1;iteration<32;
+ );
+);
+u=u0+bj*j;injection=j-(old+u)*.5/3300000;
+c1=p1+b1*injection;c2=p2+b2*injection;
+cv=cv*decay+(old+u)*.5*(1-decay);previous_j=j;
+g=exp(-vcaln*cv);nl=spl0*g;nr=spl1*g;
+hl=ha*hl+hb*(nl-vl);hr=ha*hr+hb*(nr-vr);vl=nl;vr=nr;
+oldl=spl0;oldr=spl1;
+gr=max(0,cv*vca*audio_scale);gain=exp(-gr*log(10)/20);

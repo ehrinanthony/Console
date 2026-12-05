@@ -1,0 +1,7 @@
+function process_sos(x,ch,base) local(co,st,y) (
+ co=base+300;st=base+200+ch*40;
+ loop(base[393],
+  y=co[0]*x+st[0];st[0]=co[1]*x-co[3]*y+st[1];st[1]=co[2]*x-co[4]*y;
+  x=y;co+=5;st+=2;
+ );x;
+);

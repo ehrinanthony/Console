@@ -1,0 +1,97 @@
+// Original small-matrix complex QR / SOS realization. Research implementation.
+// Work memory 60000..61999; does not overlap circuit matrices or detector tables.
+function complex_root(x,y) local(mag) (
+ mag=sqrt(x*x+y*y);qr_cr=sqrt(max(0,(mag+x)*.5));
+ qr_ci=(y<0?-1:1)*sqrt(max(0,(mag-x)*.5));
+);
+function qr_eigen(count,ore,oim)
+ local(m,iterations,ok,i,j,k,l,idx,norm,dr,di,br,bi,cr,ci,rr,ri,sr,si,
+       s1r,s1i,s2r,s2i,vr,vi,phase_r,phase_i,weight_r,weight_i,oldr,oldi) (
+ m=count;iterations=0;ok=1;
+ while(
+  norm=0;j=0;loop(m-1,idx=(m-1)*8+j;norm+=qr_ar[idx]^2+qr_ai[idx]^2;j+=1;);
+  idx=(m-1)*8+m-1;
+  sqrt(norm)<.0000000000001*(1+sqrt(qr_ar[idx]^2+qr_ai[idx]^2)) ? (
+   ore[m-1]=qr_ar[idx];oim[m-1]=qr_ai[idx];m-=1;
+  ) : (
+   idx=(m-2)*8+m-2;dr=qr_ar[idx]-qr_ar[(m-1)*8+m-1];di=qr_ai[idx]-qr_ai[(m-1)*8+m-1];
+   br=qr_ar[(m-2)*8+m-1];bi=qr_ai[(m-2)*8+m-1];cr=qr_ar[(m-1)*8+m-2];ci=qr_ai[(m-1)*8+m-2];
+   complex_root(dr*dr-di*di+4*(br*cr-bi*ci),2*dr*di+4*(br*ci+bi*cr));
+   rr=(qr_ar[idx]+qr_ar[(m-1)*8+m-1])*.5;ri=(qr_ai[idx]+qr_ai[(m-1)*8+m-1])*.5;
+   s1r=rr+qr_cr*.5;s1i=ri+qr_ci*.5;s2r=rr-qr_cr*.5;s2i=ri-qr_ci*.5;
+   dr=qr_ar[(m-1)*8+m-1];di=qr_ai[(m-1)*8+m-1];
+   (s1r-dr)^2+(s1i-di)^2<(s2r-dr)^2+(s2i-di)^2 ? (sr=s1r;si=s1i;) : (sr=s2r;si=s2i;);
+   memcpy(qr_rr,qr_ar,64);memcpy(qr_ri,qr_ai,64);memset(qr_qr,0,64);memset(qr_qi,0,64);
+   i=0;loop(m,idx=i*8+i;qr_rr[idx]-=sr;qr_ri[idx]-=si;qr_qr[idx]=1;i+=1;);
+   k=0;loop(m-1,
+    norm=0;i=k;loop(m-k,idx=i*8+k;qr_vr[i]=qr_rr[idx];qr_vi[i]=qr_ri[idx];norm+=qr_vr[i]^2+qr_vi[i]^2;i+=1;);
+    norm=sqrt(norm);
+    norm>.000000000000000000000001 ? (
+     weight_r=sqrt(qr_vr[k]^2+qr_vi[k]^2);
+     weight_r>.000000000000000000000001 ? (phase_r=qr_vr[k]/weight_r;phase_i=qr_vi[k]/weight_r;) : (phase_r=1;phase_i=0;);
+     qr_vr[k]+=phase_r*norm;qr_vi[k]+=phase_i*norm;
+     norm=0;i=k;loop(m-k,norm+=qr_vr[i]^2+qr_vi[i]^2;i+=1;);norm=sqrt(norm);
+     i=k;loop(m-k,qr_vr[i]/=norm;qr_vi[i]/=norm;i+=1;);
+     j=k;loop(m-k,
+      weight_r=weight_i=0;i=k;loop(m-k,idx=i*8+j;weight_r+=qr_vr[i]*qr_rr[idx]+qr_vi[i]*qr_ri[idx];weight_i+=qr_vr[i]*qr_ri[idx]-qr_vi[i]*qr_rr[idx];i+=1;);
+      i=k;loop(m-k,idx=i*8+j;qr_rr[idx]-=2*(qr_vr[i]*weight_r-qr_vi[i]*weight_i);qr_ri[idx]-=2*(qr_vr[i]*weight_i+qr_vi[i]*weight_r);i+=1;);j+=1;
+     );
+     i=0;loop(m,
+      weight_r=weight_i=0;j=k;loop(m-k,idx=i*8+j;weight_r+=qr_qr[idx]*qr_vr[j]-qr_qi[idx]*qr_vi[j];weight_i+=qr_qr[idx]*qr_vi[j]+qr_qi[idx]*qr_vr[j];j+=1;);
+      j=k;loop(m-k,idx=i*8+j;qr_qr[idx]-=2*(weight_r*qr_vr[j]+weight_i*qr_vi[j]);qr_qi[idx]-=2*(weight_i*qr_vr[j]-weight_r*qr_vi[j]);j+=1;);i+=1;
+     );
+    );k+=1;
+   );
+   i=0;loop(m,j=0;loop(m,
+    rr=ri=0;l=0;loop(m,rr+=qr_rr[i*8+l]*qr_qr[l*8+j]-qr_ri[i*8+l]*qr_qi[l*8+j];ri+=qr_rr[i*8+l]*qr_qi[l*8+j]+qr_ri[i*8+l]*qr_qr[l*8+j];l+=1;);
+    qr_ar[i*8+j]=rr+(i==j?sr:0);qr_ai[i*8+j]=ri+(i==j?si:0);j+=1;);i+=1;);
+   iterations+=1;iterations>128?ok=0;
+  );
+  m>1 && ok;
+ );
+ ok?(ore[0]=qr_ar[0];oim[0]=qr_ai[0];);
+ ok;
+);
+function pair_roots(count,re,im,output) local(used,i,j,k,chosen,other,best,score,angle,sections,ar,ai,br,bi) (
+ used=61900;memset(used,0,8);sections=0;k=0;
+ loop(count,
+  chosen=-1;best=-1;i=0;
+  loop(count,!used[i]?(angle=abs(atan2(im[i],re[i]));angle>best?(best=angle;chosen=i;););i+=1;);
+  chosen>=0 ? (
+   ar=re[chosen];ai=im[chosen];used[chosen]=1;other=-1;best=1000000;i=0;
+   abs(ai)>.000000001 ? (
+    loop(count,!used[i]?(score=(re[i]-ar)^2+(im[i]+ai)^2;score<best?(best=score;other=i;););i+=1;);
+   ) : (
+    ai=0;loop(count,!used[i] && abs(im[i])<=.000000001?(score=abs(re[i]-ar);score<best?(best=score;other=i;););i+=1;);
+   );
+   other>=0 ? (br=re[other];bi=im[other];used[other]=1;output[sections*2]=-ar-br;output[sections*2+1]=ar*br-ai*bi;)
+   : (output[sections*2]=-ar;output[sections*2+1]=0;);
+   sections+=1;
+  );
+ );sections;
+);
+function make_sos(base,pink,out) local(count,stride,bo,co,dd,i,j,pass,ok,sections,zsections,gain) (
+ count=pink?base[25]:base[81];stride=pink?4:8;bo=pink?16:64;co=pink?20:72;dd=base[pink?24:80];
+ ok=1;pass=0;
+ loop(2,
+  memset(qr_ai,0,64);i=0;loop(count,j=0;loop(count,
+   qr_ar[i*8+j]=base[i*stride+j]-(pass?base[bo+i]*base[co+j]/dd:0);j+=1;);i+=1;);
+  ok*=qr_eigen(count,pass?qr_zr:qr_pr,pass?qr_zi:qr_pi);pass+=1;
+ );
+ i=0;loop(count,qr_pr[i]^2+qr_pi[i]^2>=1.000000000001?ok=0;i+=1;);
+ sections=pair_roots(count,qr_pr,qr_pi,qr_pp);zsections=pair_roots(count,qr_zr,qr_zi,qr_zp);
+ sections!=zsections?ok=0;
+ i=0;loop(sections,gain=i==0?dd:1;
+  out[i*5]=gain;out[i*5+1]=gain*qr_zp[i*2];out[i*5+2]=gain*qr_zp[i*2+1];
+  out[i*5+3]=qr_pp[i*2];out[i*5+4]=qr_pp[i*2+1];i+=1;
+ );ok?sections:-1;
+);
+// Transposed direct form II: equivalent transfer with two states per section.
+// State banks are cleared, never copied between different SOS root pairings.
+function process_sos(x,ch,base) local(co,st,y) (
+ co=base+300;st=base+200+ch*40;
+ loop(base[393],
+  y=co[0]*x+st[0];st[0]=co[1]*x-co[3]*y+st[1];st[1]=co[2]*x-co[4]*y;
+  x=y;co+=5;st+=2;
+ );x;
+);

@@ -1,0 +1,107 @@
+// Short FIR correcting circuit discretization against the analog networks.
+// All persistent scratch regions are disjoint from core, QR and resampler.
+function correction_prepare() local(i,j,k,n,v,pivot,factor,theta,sumall,sumband,g) (
+ corr_taps=49;corr_delay=24;corr_cut=min(20000,os_last_rate*.45);
+ memset(110000,0,512);corr_pos=0;
+ corr_rate!=os_last_rate ? (
+  corr_rate=os_last_rate;n=floor(corr_cut/(os_last_rate*.5)*512);
+  i=0;loop(49,
+   i==0?(sumall=513;sumband=n+1):(
+    theta=$pi*i/512;
+    sumall=.5+sin(512.5*theta)/(2*sin(theta*.5));
+    sumband=.5+sin((n+.5)*theta)/(2*sin(theta*.5));
+   );
+   119000[i]=.0009*sumall+.9991*sumband;i+=1;
+  );
+  i=0;loop(49,j=0;loop(49,
+   120000[i*98+j]=119000[abs(i-j)]+(i==j?.000004:0);
+   120000[i*98+49+j]=i==j;j+=1;
+  );i+=1;);
+  // Positive-definite Gram matrix, with a full-band regularization floor.
+  k=0;loop(49,
+   pivot=120000[k*98+k];j=0;loop(98,120000[k*98+j]/=pivot;j+=1;);
+   i=0;loop(49,i!=k?(
+    factor=120000[i*98+k];j=0;
+    loop(98,120000[i*98+j]-=factor*120000[k*98+j];j+=1;);
+   );i+=1;);k+=1;
+  );
+ );
+);
+function correction_response(base,phase) local(co,n,c,s,c2,s2,nr,ni,dr,di,den,rr,ri,tmp) (
+ co=base+300;n=base[393];c=phase[0];s=phase[1];c2=phase[2];s2=phase[3];
+ corr_hr=1;corr_hi=0;
+ loop(n,
+  nr=co[0]+co[1]*c+co[2]*c2;ni=co[1]*s+co[2]*s2;
+  dr=1+co[3]*c+co[4]*c2;di=co[3]*s+co[4]*s2;
+  den=max(.000000000000000000000000000001,dr*dr+di*di);
+  rr=(nr*dr+ni*di)/den;ri=(ni*dr-nr*di)/den;
+  tmp=corr_hr*rr-corr_hi*ri;corr_hi=corr_hr*ri+corr_hi*rr;corr_hr=tmp;co+=5;
+ );
+);
+function correction_resampling(f) local(stage,n,i,w,h,co) (
+ corr_os_gain=1;stage=0;
+ loop(os_stages,
+  n=64/(2^stage);co=70000+100*stage;
+  w=2*$pi*f/(os_last_rate*2^(stage+1));h=.5;i=0;
+  loop(n,h+=co[i]*cos((2*i+1-n)*w);i+=1;);
+  corr_os_gain*=h*h;stage+=1;
+ );
+);
+function correction_build(base) local(j,f,evalf,w,ar,ai,dr,di,den,rr,ri,blend,weight,tr,ti,c,s,dc,ny,i,k,v,l1) (
+ memset(base+400,0,49);base[424]=1;
+ // Low-rate 1x/2x choices remain the lightweight core; do not attempt to
+ // invert a response close to its own Nyquist limit.
+ base[394] && dsp_rate>=88200 ? (
+  // Resampling is independent of the EQ controls. Cache its response once
+  // per host/internal-rate combination, outside subsequent knob updates.
+  corr_cached_rate!=dsp_rate || corr_cached_host!=os_last_rate ? (
+   j=0;loop(513,
+    f=os_last_rate*.5*j/512;evalf=min(f,corr_cut);correction_resampling(evalf);
+    140000[j]=corr_os_gain;k=141000+8*j;
+    w=2*$pi*evalf/dsp_rate;k[0]=cos(w);k[1]=-sin(w);k[2]=cos(2*w);k[3]=-sin(2*w);
+    w=2*atan($pi*evalf/dsp_rate);k[4]=cos(w);k[5]=-sin(w);k[6]=cos(2*w);k[7]=-sin(2*w);
+    w=2*$pi*f/os_last_rate;k=145200+3*j;k[0]=cos(w*corr_delay);k[1]=-sin(w*corr_delay);
+    blend=max(0,min(1,(os_last_rate*.5-f)/(os_last_rate*.5-corr_cut)));
+    k[2]=blend*blend*(3-2*blend)*(f<=corr_cut?1:.0009);j+=1;
+   );
+   corr_cached_rate=dsp_rate;corr_cached_host=os_last_rate;
+  );
+  corr_reference=1;bank_setup_core(100000);corr_reference=0;
+  100000[394] ? (
+   memset(131072,0,2048);j=0;
+   loop(513,
+    f=os_last_rate*.5*j/512;evalf=min(f,corr_cut);w=2*$pi*f/os_last_rate;
+    j==0?(rr=0;ri=0):(
+     correction_response(100000,141000+8*j+4);ar=corr_hr;ai=corr_hi;
+     correction_response(base,141000+8*j);dr=corr_hr;di=corr_hi;
+     den=max(.000000000000000000000001,(dr*dr+di*di)*140000[j]);
+     rr=(ar*dr+ai*di)/den-1;ri=(ai*dr-ar*di)/den;
+    );
+    k=145200+3*j;c=k[0];s=k[1];weight=k[2];
+    tr=(rr*c-ri*s)*weight;ti=(rr*s+ri*c)*weight;
+    131072[2*j]=tr;131072[2*j+1]=ti;
+    135000[2*j]=tr;135000[2*j+1]=ti;
+    j>0 && j<512?(131072[2*(1024-j)]=tr;131072[2*(1024-j)+1]=-ti;);
+    j+=1;
+   );
+   dc=131072[0];ny=131072[1024];131072[1]=0;131072[1025]=0;
+   fft_ipermute(131072,1024);ifft(131072,1024);
+   j=0;loop(49,134000[j]=(131072[2*j]+dc+(j&1?-ny:ny))*.5;j+=1;);
+   i=0;l1=0;loop(49,
+    v=mem_multiply_sum(120000+i*98+49,134000,49)+(i==24);
+    base[400+i]=v;l1+=abs(v);i+=1;
+   );
+   // A failed numerical construction must leave a delayed identity.
+   !(l1>0 && l1<2) ? (memset(base+400,0,49);base[424]=1;);
+  );
+ );
+);
+function bank_setup(base) (
+ bank_setup_core(base);correction_build(base);
+);
+function correction_sample(x,ch) local(history,y,newy,dry) (
+ history=110000+256*ch;history[corr_pos]=x;history[corr_pos+128]=x;
+ dry=history[corr_pos+24];y=mem_multiply_sum(active+400,history+corr_pos,49);
+ fade<1?(newy=mem_multiply_sum(nextbank+400,history+corr_pos,49);y+=fade*(newy-y););
+ dry+eqmix*(y-dry);
+);

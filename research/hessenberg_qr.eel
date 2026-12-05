@@ -1,0 +1,80 @@
+// Hessenberg reduction followed by shifted complex Givens QR.
+// Same eigenvalue problem as the dense solver; no response approximation.
+function qr_eigen(count,ore,oim)
+ local(m,iterations,ok,i,j,k,idx,norm,dr,di,br,bi,cr,ci,rr,ri,sr,si,
+       s1r,s1i,s2r,s2i,vr,vi,phase_r,phase_i,weight_r,weight_i,oldr,oldi,ar,ai) (
+ // One unitary similarity reduction makes every following QR step quadratic.
+ k=0;loop(max(0,count-2),
+  norm=0;i=k+1;loop(count-k-1,
+   idx=i*8+k;qr_vr[i]=qr_ar[idx];qr_vi[i]=qr_ai[idx];norm+=qr_vr[i]^2+qr_vi[i]^2;i+=1;
+  );norm=sqrt(norm);
+  norm>.000000000000000000000001 ? (
+   i=k+1;weight_r=sqrt(qr_vr[i]^2+qr_vi[i]^2);
+   weight_r>.000000000000000000000001?(phase_r=qr_vr[i]/weight_r;phase_i=qr_vi[i]/weight_r;):(phase_r=1;phase_i=0;);
+   qr_vr[i]+=phase_r*norm;qr_vi[i]+=phase_i*norm;
+   norm=0;i=k+1;loop(count-k-1,norm+=qr_vr[i]^2+qr_vi[i]^2;i+=1;);norm=sqrt(norm);
+   i=k+1;loop(count-k-1,qr_vr[i]/=norm;qr_vi[i]/=norm;i+=1;);
+   j=k;loop(count-k,
+    weight_r=weight_i=0;i=k+1;loop(count-k-1,
+     idx=i*8+j;weight_r+=qr_vr[i]*qr_ar[idx]+qr_vi[i]*qr_ai[idx];weight_i+=qr_vr[i]*qr_ai[idx]-qr_vi[i]*qr_ar[idx];i+=1;
+    );
+    i=k+1;loop(count-k-1,
+     idx=i*8+j;qr_ar[idx]-=2*(qr_vr[i]*weight_r-qr_vi[i]*weight_i);qr_ai[idx]-=2*(qr_vr[i]*weight_i+qr_vi[i]*weight_r);i+=1;
+    );j+=1;
+   );
+   i=0;loop(count,
+    weight_r=weight_i=0;j=k+1;loop(count-k-1,
+     idx=i*8+j;weight_r+=qr_ar[idx]*qr_vr[j]-qr_ai[idx]*qr_vi[j];weight_i+=qr_ar[idx]*qr_vi[j]+qr_ai[idx]*qr_vr[j];j+=1;
+    );
+    j=k+1;loop(count-k-1,
+     idx=i*8+j;qr_ar[idx]-=2*(weight_r*qr_vr[j]+weight_i*qr_vi[j]);qr_ai[idx]-=2*(weight_i*qr_vr[j]-weight_r*qr_vi[j]);j+=1;
+    );i+=1;
+   );
+   i=k+2;loop(count-k-2,qr_ar[i*8+k]=0;qr_ai[i*8+k]=0;i+=1;);
+  );k+=1;
+ );
+ m=count;iterations=0;ok=1;
+ while(
+  norm=0;j=0;loop(m-1,idx=(m-1)*8+j;norm+=qr_ar[idx]^2+qr_ai[idx]^2;j+=1;);
+  idx=(m-1)*8+m-1;
+  sqrt(norm)<.0000000000001*(1+sqrt(qr_ar[idx]^2+qr_ai[idx]^2)) ? (
+   ore[m-1]=qr_ar[idx];oim[m-1]=qr_ai[idx];m-=1;
+  ) : (
+   idx=(m-2)*8+m-2;dr=qr_ar[idx]-qr_ar[(m-1)*8+m-1];di=qr_ai[idx]-qr_ai[(m-1)*8+m-1];
+   br=qr_ar[(m-2)*8+m-1];bi=qr_ai[(m-2)*8+m-1];cr=qr_ar[(m-1)*8+m-2];ci=qr_ai[(m-1)*8+m-2];
+   complex_root(dr*dr-di*di+4*(br*cr-bi*ci),2*dr*di+4*(br*ci+bi*cr));
+   rr=(qr_ar[idx]+qr_ar[(m-1)*8+m-1])*.5;ri=(qr_ai[idx]+qr_ai[(m-1)*8+m-1])*.5;
+   s1r=rr+qr_cr*.5;s1i=ri+qr_ci*.5;s2r=rr-qr_cr*.5;s2i=ri-qr_ci*.5;
+   dr=qr_ar[(m-1)*8+m-1];di=qr_ai[(m-1)*8+m-1];
+   (s1r-dr)^2+(s1i-di)^2<(s2r-dr)^2+(s2i-di)^2?(sr=s1r;si=s1i;):(sr=s2r;si=s2i;);
+   memcpy(qr_rr,qr_ar,64);memcpy(qr_ri,qr_ai,64);
+   i=0;loop(m,idx=i*8+i;qr_rr[idx]-=sr;qr_ri[idx]-=si;i+=1;);
+   k=0;loop(m-1,
+    ar=qr_rr[k*8+k];ai=qr_ri[k*8+k];br=qr_rr[(k+1)*8+k];bi=qr_ri[(k+1)*8+k];
+    norm=sqrt(ar*ar+ai*ai+br*br+bi*bi);
+    norm>.000000000000000000000001?(ar/=norm;ai/=norm;br/=norm;bi/=norm;):(ar=1;ai=0;br=bi=0;);
+    qr_qr[k]=ar;qr_qi[k]=ai;60600[k]=br;60700[k]=bi;
+    j=k;loop(m-k,
+     idx=k*8+j;dr=qr_rr[idx];di=qr_ri[idx];vr=qr_rr[idx+8];vi=qr_ri[idx+8];
+     qr_rr[idx]=ar*dr+ai*di+br*vr+bi*vi;qr_ri[idx]=ar*di-ai*dr+br*vi-bi*vr;
+     qr_rr[idx+8]=-br*dr+bi*di+ar*vr-ai*vi;qr_ri[idx+8]=-br*di-bi*dr+ar*vi+ai*vr;j+=1;
+    );
+    qr_rr[(k+1)*8+k]=0;qr_ri[(k+1)*8+k]=0;k+=1;
+   );
+   memcpy(qr_ar,qr_rr,64);memcpy(qr_ai,qr_ri,64);
+   k=0;loop(m-1,
+    ar=qr_qr[k];ai=qr_qi[k];br=60600[k];bi=60700[k];i=0;
+    loop(m,
+     idx=i*8+k;dr=qr_ar[idx];di=qr_ai[idx];vr=qr_ar[idx+1];vi=qr_ai[idx+1];
+     qr_ar[idx]=ar*dr-ai*di+br*vr-bi*vi;qr_ai[idx]=ar*di+ai*dr+br*vi+bi*vr;
+     qr_ar[idx+1]=-br*dr-bi*di+ar*vr+ai*vi;qr_ai[idx+1]=-br*di+bi*dr+ar*vi-ai*vr;i+=1;
+    );k+=1;
+   );
+   i=0;loop(m,idx=i*8+i;qr_ar[idx]+=sr;qr_ai[idx]+=si;i+=1;);
+   iterations+=1;iterations>128?ok=0;
+  );
+  m>1 && ok;
+ );
+ ok?(ore[0]=qr_ar[0];oim[0]=qr_ai[0];);
+ ok;
+);

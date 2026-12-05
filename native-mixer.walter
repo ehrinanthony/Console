@@ -1,0 +1,27 @@
+
+; Ehrin Stage Mixer: optional native compact fallback. All original rules above
+; are unchanged. The full custom EQ/send console is the dockable Lua action.
+Layout "Ehrin Stage50" "StageMixer"
+ clear mcp.*
+ set mcp.size [184 600 184 360]
+ set mcp.extmixer.mode [1]
+ set mcp.extmixer.position [0 0 0 0]
+ set mcp.fx [16 24 152 28]
+ set mcp.pan [66 68 52 52]
+ set mcp.pan.fadermode [1]
+ set mcp.pan.color [225 230 219 255]
+ set mcp.pan.label [16 122 152 18]
+ set mcp.pan.label.color [210 213 209]
+ set mcp.pan.label.margin [0 0 0 0 0.5]
+ set mcp.mute [16 152 72 26]
+ set mcp.solo [96 152 72 26]
+ set mcp.volume [61 194 42 318 0 0 0 1]
+ set mcp.volume.fadermode [-1]
+ set mcp.meter [125 194 16 318 0 0 0 1]
+ set mcp.volume.label [16 524 152 22 0 1 0 1]
+ set mcp.volume.label.color [210 213 209]
+ set mcp.volume.label.margin [0 0 0 0 0.5]
+ set mcp.label [12 554 160 32 0 1 0 1]
+ set mcp.label.color [225 228 222]
+ set mcp.label.margin [4 0 4 0 0.5]
+EndLayout

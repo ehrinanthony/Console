@@ -1,0 +1,45 @@
+desc:Console ISA Input Gain
+// Dedicated input stage. Insert before filters, instruments and other track FX.
+// Preserve this family's auditioned transformer model.
+// Non-ISA output compensation is the reciprocal of the SAME smoothed gain,
+// so a knob move cannot cause the gain bump of two independent linear ramps.
+slider1:0<-24,24,0.1>Input Gain (dB)
+slider2:1<0,1,1{Out,In}>Color
+slider3:0<0,1,1{Reference,Economy}>Transformer Solver
+slider4:0<-24,0,0.1>-Automatic Output Trim (dB)
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+@init
+function magnetize(v) instance(history,loss) local(rhs,z,y,delta) (
+  // Trapezoidal integration of e = d(flux)/dt + winding loss.
+  // The cubic magnetizing current gives level-dependent inductance.
+  rhs=history+step*v;
+  z=rhs-step*loss;
+  !economy || abs(z)>stiff_limit ? (
+    delta=(z+scaled_loss*z*(1+1.33937068204*abs(z)+2.16439390048*z*z)-rhs)/(1+scaled_loss*(1+2.67874136409*abs(z)+6.49318170145*z*z));
+    z-=delta;
+    abs(delta)>0.000000000001 ? (
+      delta=(z+scaled_loss*z*(1+1.33937068204*abs(z)+2.16439390048*z*z)-rhs)/(1+scaled_loss*(1+2.67874136409*abs(z)+6.49318170145*z*z));
+      z-=delta;
+      abs(delta)>0.000000000001 ? loop(2,z-=(z+scaled_loss*z*(1+1.33937068204*abs(z)+2.16439390048*z*z)-rhs)/(1+scaled_loss*(1+2.67874136409*abs(z)+6.49318170145*z*z)););
+    );
+  );
+  loss=damping*z*(1+1.33937068204*abs(z)+2.16439390048*z*z); y=v-loss;
+  history=rhs+step*(y-loss); y;
+);
+step=$pi*50/(0.5*srate); damping=2*0.5/50;
+scaled_loss=step*damping;
+limit_term=.025/scaled_loss-1;
+stiff_limit=limit_term<=0 ? -1 : limit_term/(1.3393706820441291+sqrt(1.3393706820441291^2+3*2.1643939004847597*limit_term));
+slew=1-exp(-1/(.005*srate));
+gain=10^(slider1/20); wet=slider2; economy=slider3;
+@slider
+gain_target=10^(slider1/20); wet_target=slider2; economy=slider3;
+slider4=0;
+@sample
+gain+=(gain_target-gain)*slew; wet+=(wet_target-wet)*slew;
+l=spl0*gain; r=spl1*gain;
+l+=wet*(magL.magnetize(l)-l); r+=wet*(magR.magnetize(r)-r);
+spl0=l ; spl1=r ;

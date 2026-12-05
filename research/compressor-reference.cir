@@ -1,0 +1,31 @@
+82E26 detector / 82E27 timing reference
+Vminus vm 0 -12
+Vplus vp 0 12
+Vin input 0 SIN(0 1 1000)
+Brect 0 n I=abs(V(input))*3.5106382978723407e-05*exp(0.9021581135901927*V(cv))
+Eamp out 0 0 n 1e7
+D4 x out diode
+D5 out n diode
+D6 link out diode
+R38 n x 1meg
+R39 x a 510k
+R40 x b 270k
+R41 x d 68k
+R42 c vm 1.2meg
+R43 a vm 1.6meg
+R44 b vm 3.9meg
+R45 d vp 620k
+Dknee b d diode
+Rswitch a n .001
+Rattack link timing 820.0
+Rleak timing 0 3.3meg
+Ecv cvsource 0 timing 0 1
+Rcv cvsource cv 93.97
+Ccv cv 0 100n
+.model diode D(Is=2.52e-09 N=1.75)
+.options reltol=1e-6 abstol=1e-12 vntol=1e-8 method=gear
+.tran 0.00001 0.1 0 0.000002
+.save time v(timing) v(cv) v(x) v(out) v(link) v(n) i(Vin) @D4[id] @D6[id]
+Ctiming timing 0 .47u
+Rrelease timing 0 180000.0
+.end

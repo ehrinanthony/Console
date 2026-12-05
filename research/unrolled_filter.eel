@@ -1,0 +1,12 @@
+function process_filter(x,base,st) local(y,rank) (
+ rank=base[81];y=base[80]*x+mem_multiply_sum(base+72,st,rank);
+ rank>0?st[8]=base[64]*x+mem_multiply_sum(base+0,st,rank);
+ rank>1?st[9]=base[65]*x+mem_multiply_sum(base+8,st,rank);
+ rank>2?st[10]=base[66]*x+mem_multiply_sum(base+16,st,rank);
+ rank>3?st[11]=base[67]*x+mem_multiply_sum(base+24,st,rank);
+ rank>4?st[12]=base[68]*x+mem_multiply_sum(base+32,st,rank);
+ rank>5?st[13]=base[69]*x+mem_multiply_sum(base+40,st,rank);
+ rank>6?st[14]=base[70]*x+mem_multiply_sum(base+48,st,rank);
+ rank>7?st[15]=base[71]*x+mem_multiply_sum(base+56,st,rank);
+ memcpy(st,st+8,rank);y;
+);

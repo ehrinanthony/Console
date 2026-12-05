@@ -1,0 +1,394 @@
+desc:Ehrin Console Filters
+slider1:20<20,350,0.01>High-Pass (Hz, 20 = Out)
+slider2:20000<3000,20000,0.01>Low-Pass (Hz, 20000 = Out)
+slider3:0<0,2,1{Brown,Black,Pink}>Model
+slider4:0<0,4,1{Auto,1x,2x,4x,8x}>Processing Quality
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+// Original filter networks, version 5.1. See Processing Notes.md.
+@init
+// No generator/noise source: report a settling tail to the host.
+ext_tail_size=-1;
+// Do not run hundreds of silent sample paths before the first input sample.
+// Once audio arrives, retain the original full path and all release/tail state.
+seen_audio=0;
+ext_nodenorm=1;
+w_e=w_m=w_p=1;
+// Scratch storage: augmented MNA matrix, capacitor incidence and source RHS.
+mat=10000; inc=15000; rhs=18000; sol=21000;
+function clear_net(nn,kk) ( n=nn;k=kk;memset(mat,0,4096);memset(inc,0,2048);memset(rhs,0,64); );
+function stamp_r(a,b,r) local(g) (
+ g=1/r;
+ a>=0 ? mat[a*64+a]+=g; b>=0 ? mat[b*64+b]+=g;
+ a>=0 && b>=0 ? (mat[a*64+b]-=g;mat[b*64+a]-=g;);
+);
+function stamp_c(a,b,c,j) ( stamp_r(a,b,1/(2*dsp_rate*c));
+ a>=0 ? inc[a*16+j]=1; b>=0 ? inc[b*16+j]=-1;
+ cg[j]=2*dsp_rate*c;
+);
+function stamp_op(p,m,o,j) (
+ mat[o*64+j]=1;p>=0?mat[j*64+p]=1;m>=0?mat[j*64+m]=-1;
+);
+function solve_net() local(i,j,r,p,best,v,f,col) (
+ // Append all capacitor RHS columns and the input source to one elimination.
+ i=0;loop(n,j=0;loop(k,mat[i*64+n+j]=inc[i*16+j];j+=1;);mat[i*64+n+k]=rhs[i];i+=1;);
+ col=0;loop(n,
+  p=col;best=abs(mat[col*64+col]);r=col+1;
+  loop(n-col-1,v=abs(mat[r*64+col]);v>best?(best=v;p=r;);r+=1;);
+  p!=col ? (j=col;loop(n+k+1-col,v=mat[col*64+j];mat[col*64+j]=mat[p*64+j];mat[p*64+j]=v;j+=1;););
+  f=mat[col*64+col];abs(f)<0.00000000000000000001?f=0.00000000000000000001;
+  j=col;loop(n+k+1-col,mat[col*64+j]/=f;j+=1;);
+  r=0;loop(n,r!=col?(f=mat[r*64+col];j=col;loop(n+k+1-col,mat[r*64+j]-=f*mat[col*64+j];j+=1;););r+=1;);
+  col+=1;
+ );
+);
+cg=24000;
+
+function filter_0_0(base,res,warp) (
+clear_net(7,3);
+stamp_r(0,1,res+470);
+stamp_r(1,2,res+470);
+stamp_c(1,3,0.0000000068*warp,0);
+stamp_c(2,-1,0.0000000033*warp,1);
+stamp_c(3,4,0.0001*warp,2);
+stamp_r(4,-1,99999.99999999999);
+stamp_op(0,-1,0,5);
+rhs[5]=1;
+stamp_op(2,3,3,6);
+solve_net();memset(base,0,82);
+base[0]=(2.0)*mat[71]*cg[0]+(-2.0)*mat[199]*cg[0]-1;
+base[1]=(2.0)*mat[73]*cg[2]+(-2.0)*mat[201]*cg[2];
+base[2]=(2.0)*mat[72]*cg[1]+(-2.0)*mat[200]*cg[1];
+base[64]=(2.0)*mat[74]+(-2.0)*mat[202];
+base[8]=(2.0)*mat[199]*cg[0]+(-2.0)*mat[263]*cg[0];
+base[9]=(2.0)*mat[201]*cg[2]+(-2.0)*mat[265]*cg[2]-1;
+base[10]=(2.0)*mat[200]*cg[1]+(-2.0)*mat[264]*cg[1];
+base[65]=(2.0)*mat[202]+(-2.0)*mat[266];
+base[16]=(2.0)*mat[135]*cg[0];
+base[17]=(2.0)*mat[137]*cg[2];
+base[18]=(2.0)*mat[136]*cg[1]-1;
+base[66]=(2.0)*mat[138];
+base[72]=(1.0)*mat[263]*cg[0];
+base[73]=(1.0)*mat[265]*cg[2];
+base[74]=(1.0)*mat[264]*cg[1];
+base[80]=mat[266];base[81]=3;
+);
+
+function filter_0_1(base,res,warp) (
+clear_net(8,2);
+stamp_r(0,1,300);
+stamp_r(1,-1,510);
+stamp_c(1,2,0.00000022*warp,0);
+stamp_c(2,3,0.00000033*warp,1);
+stamp_r(2,4,res+1500);
+stamp_r(3,-1,res+1800);
+stamp_r(5,-1,5100);
+stamp_r(5,4,3000);
+stamp_op(0,-1,0,6);
+rhs[6]=1;
+stamp_op(3,5,4,7);
+solve_net();memset(base,0,82);
+base[0]=(2.0)*mat[72]*cg[0]+(-2.0)*mat[136]*cg[0]-1;
+base[1]=(2.0)*mat[73]*cg[1]+(-2.0)*mat[137]*cg[1];
+base[64]=(2.0)*mat[74]+(-2.0)*mat[138];
+base[8]=(2.0)*mat[136]*cg[0]+(-2.0)*mat[200]*cg[0];
+base[9]=(2.0)*mat[137]*cg[1]+(-2.0)*mat[201]*cg[1]-1;
+base[65]=(2.0)*mat[138]+(-2.0)*mat[202];
+base[72]=(1.0)*mat[264]*cg[0];
+base[73]=(1.0)*mat[265]*cg[1];
+base[80]=mat[266];base[81]=2;
+);
+
+function filter_1_0(base,res,warp) (
+clear_net(8,4);
+stamp_r(0,1,res+680);
+stamp_r(1,2,res+680);
+stamp_c(1,3,0.0000000068*warp,0);
+stamp_c(2,-1,0.0000000033*warp,1);
+stamp_c(3,4,0.00022*warp,2);
+stamp_c(4,5,0.00022*warp,3);
+stamp_r(3,4,99999.99999999999);
+stamp_r(4,-1,1000000);
+stamp_r(5,-1,10000);
+stamp_op(0,-1,0,6);
+rhs[6]=1;
+stamp_op(2,3,3,7);
+solve_net();memset(base,0,82);
+base[0]=(2.0)*mat[72]*cg[0]+(-2.0)*mat[200]*cg[0]-1;
+base[1]=(2.0)*mat[75]*cg[3]+(-2.0)*mat[203]*cg[3];
+base[2]=(2.0)*mat[74]*cg[2]+(-2.0)*mat[202]*cg[2];
+base[3]=(2.0)*mat[73]*cg[1]+(-2.0)*mat[201]*cg[1];
+base[64]=(2.0)*mat[76]+(-2.0)*mat[204];
+base[8]=(2.0)*mat[264]*cg[0]+(-2.0)*mat[328]*cg[0];
+base[9]=(2.0)*mat[267]*cg[3]+(-2.0)*mat[331]*cg[3]-1;
+base[10]=(2.0)*mat[266]*cg[2]+(-2.0)*mat[330]*cg[2];
+base[11]=(2.0)*mat[265]*cg[1]+(-2.0)*mat[329]*cg[1];
+base[65]=(2.0)*mat[268]+(-2.0)*mat[332];
+base[16]=(2.0)*mat[200]*cg[0]+(-2.0)*mat[264]*cg[0];
+base[17]=(2.0)*mat[203]*cg[3]+(-2.0)*mat[267]*cg[3];
+base[18]=(2.0)*mat[202]*cg[2]+(-2.0)*mat[266]*cg[2]-1;
+base[19]=(2.0)*mat[201]*cg[1]+(-2.0)*mat[265]*cg[1];
+base[66]=(2.0)*mat[204]+(-2.0)*mat[268];
+base[24]=(2.0)*mat[136]*cg[0];
+base[25]=(2.0)*mat[139]*cg[3];
+base[26]=(2.0)*mat[138]*cg[2];
+base[27]=(2.0)*mat[137]*cg[1]-1;
+base[67]=(2.0)*mat[140];
+base[72]=(1.0)*mat[328]*cg[0];
+base[73]=(1.0)*mat[331]*cg[3];
+base[74]=(1.0)*mat[330]*cg[2];
+base[75]=(1.0)*mat[329]*cg[1];
+base[80]=mat[332];base[81]=4;
+);
+
+function filter_1_1(base,res,warp) (
+clear_net(13,5);
+stamp_r(0,1,300);
+stamp_r(1,-1,300);
+stamp_c(1,2,0.00000022*warp,0);
+stamp_r(2,-1,res+1800);
+stamp_r(2,-1,1000000);
+stamp_c(3,4,0.00000022*warp,1);
+stamp_c(4,5,0.00000022*warp,2);
+stamp_r(4,6,res+1800);
+stamp_r(5,-1,res+1800);
+stamp_r(7,-1,7500);
+stamp_r(7,8,7500);
+stamp_c(8,9,0.00022*warp,3);
+stamp_c(9,6,0.00022*warp,4);
+stamp_r(8,9,99999.99999999999);
+stamp_r(9,-1,1000000);
+stamp_r(6,-1,10000);
+stamp_op(0,-1,0,10);
+rhs[10]=1;
+stamp_op(2,3,3,11);
+stamp_op(5,7,8,12);
+solve_net();memset(base,0,82);
+base[0]=(2.0)*mat[77]*cg[0]+(-2.0)*mat[141]*cg[0]-1;
+base[1]=(2.0)*mat[78]*cg[1]+(-2.0)*mat[142]*cg[1];
+base[2]=(2.0)*mat[80]*cg[3]+(-2.0)*mat[144]*cg[3];
+base[3]=(2.0)*mat[79]*cg[2]+(-2.0)*mat[143]*cg[2];
+base[4]=(2.0)*mat[81]*cg[4]+(-2.0)*mat[145]*cg[4];
+base[64]=(2.0)*mat[82]+(-2.0)*mat[146];
+base[8]=(2.0)*mat[205]*cg[0]+(-2.0)*mat[269]*cg[0];
+base[9]=(2.0)*mat[206]*cg[1]+(-2.0)*mat[270]*cg[1]-1;
+base[10]=(2.0)*mat[208]*cg[3]+(-2.0)*mat[272]*cg[3];
+base[11]=(2.0)*mat[207]*cg[2]+(-2.0)*mat[271]*cg[2];
+base[12]=(2.0)*mat[209]*cg[4]+(-2.0)*mat[273]*cg[4];
+base[65]=(2.0)*mat[210]+(-2.0)*mat[274];
+base[16]=(2.0)*mat[525]*cg[0]+(-2.0)*mat[589]*cg[0];
+base[17]=(2.0)*mat[526]*cg[1]+(-2.0)*mat[590]*cg[1];
+base[18]=(2.0)*mat[528]*cg[3]+(-2.0)*mat[592]*cg[3]-1;
+base[19]=(2.0)*mat[527]*cg[2]+(-2.0)*mat[591]*cg[2];
+base[20]=(2.0)*mat[529]*cg[4]+(-2.0)*mat[593]*cg[4];
+base[66]=(2.0)*mat[530]+(-2.0)*mat[594];
+base[24]=(2.0)*mat[269]*cg[0]+(-2.0)*mat[333]*cg[0];
+base[25]=(2.0)*mat[270]*cg[1]+(-2.0)*mat[334]*cg[1];
+base[26]=(2.0)*mat[272]*cg[3]+(-2.0)*mat[336]*cg[3];
+base[27]=(2.0)*mat[271]*cg[2]+(-2.0)*mat[335]*cg[2]-1;
+base[28]=(2.0)*mat[273]*cg[4]+(-2.0)*mat[337]*cg[4];
+base[67]=(2.0)*mat[274]+(-2.0)*mat[338];
+base[32]=(-2.0)*mat[397]*cg[0]+(2.0)*mat[589]*cg[0];
+base[33]=(-2.0)*mat[398]*cg[1]+(2.0)*mat[590]*cg[1];
+base[34]=(-2.0)*mat[400]*cg[3]+(2.0)*mat[592]*cg[3];
+base[35]=(-2.0)*mat[399]*cg[2]+(2.0)*mat[591]*cg[2];
+base[36]=(-2.0)*mat[401]*cg[4]+(2.0)*mat[593]*cg[4]-1;
+base[68]=(-2.0)*mat[402]+(2.0)*mat[594];
+base[72]=(1.0)*mat[397]*cg[0];
+base[73]=(1.0)*mat[398]*cg[1];
+base[74]=(1.0)*mat[400]*cg[3];
+base[75]=(1.0)*mat[399]*cg[2];
+base[76]=(1.0)*mat[401]*cg[4];
+base[80]=mat[402];base[81]=5;
+);
+
+function filter_2_0(base,res,warp) (
+clear_net(7,3);
+stamp_r(0,1,res+470);
+stamp_r(1,2,res+470);
+stamp_c(1,3,0.0000000068*warp,0);
+stamp_c(2,-1,0.0000000033*warp,1);
+stamp_c(3,4,0.0001*warp,2);
+stamp_r(4,-1,10000);
+stamp_op(0,-1,0,5);
+rhs[5]=1;
+stamp_op(2,3,3,6);
+solve_net();memset(base,0,82);
+base[0]=(2.0)*mat[71]*cg[0]+(-2.0)*mat[199]*cg[0]-1;
+base[1]=(2.0)*mat[73]*cg[2]+(-2.0)*mat[201]*cg[2];
+base[2]=(2.0)*mat[72]*cg[1]+(-2.0)*mat[200]*cg[1];
+base[64]=(2.0)*mat[74]+(-2.0)*mat[202];
+base[8]=(2.0)*mat[199]*cg[0]+(-2.0)*mat[263]*cg[0];
+base[9]=(2.0)*mat[201]*cg[2]+(-2.0)*mat[265]*cg[2]-1;
+base[10]=(2.0)*mat[200]*cg[1]+(-2.0)*mat[264]*cg[1];
+base[65]=(2.0)*mat[202]+(-2.0)*mat[266];
+base[16]=(2.0)*mat[135]*cg[0];
+base[17]=(2.0)*mat[137]*cg[2];
+base[18]=(2.0)*mat[136]*cg[1]-1;
+base[66]=(2.0)*mat[138];
+base[72]=(1.0)*mat[263]*cg[0];
+base[73]=(1.0)*mat[265]*cg[2];
+base[74]=(1.0)*mat[264]*cg[1];
+base[80]=mat[266];base[81]=3;
+);
+
+function filter_2_1(base,res,warp) (
+clear_net(12,4);
+stamp_r(0,1,301);
+stamp_r(1,-1,301);
+stamp_c(1,2,0.00000022*warp,0);
+stamp_r(2,-1,res+1800);
+stamp_r(2,-1,1000000);
+stamp_c(3,4,0.00000022*warp,1);
+stamp_c(4,5,0.00000022*warp,2);
+stamp_r(4,6,res+1800);
+stamp_r(5,-1,res+1800);
+stamp_r(7,-1,5110);
+stamp_r(7,8,5110);
+stamp_c(8,6,0.0001*warp,3);
+stamp_r(6,-1,10000);
+stamp_op(0,-1,0,9);
+rhs[9]=1;
+stamp_op(2,3,3,10);
+stamp_op(5,7,8,11);
+solve_net();memset(base,0,82);
+base[0]=(2.0)*mat[76]*cg[0]+(-2.0)*mat[140]*cg[0]-1;
+base[1]=(2.0)*mat[77]*cg[1]+(-2.0)*mat[141]*cg[1];
+base[2]=(2.0)*mat[79]*cg[3]+(-2.0)*mat[143]*cg[3];
+base[3]=(2.0)*mat[78]*cg[2]+(-2.0)*mat[142]*cg[2];
+base[64]=(2.0)*mat[80]+(-2.0)*mat[144];
+base[8]=(2.0)*mat[204]*cg[0]+(-2.0)*mat[268]*cg[0];
+base[9]=(2.0)*mat[205]*cg[1]+(-2.0)*mat[269]*cg[1]-1;
+base[10]=(2.0)*mat[207]*cg[3]+(-2.0)*mat[271]*cg[3];
+base[11]=(2.0)*mat[206]*cg[2]+(-2.0)*mat[270]*cg[2];
+base[65]=(2.0)*mat[208]+(-2.0)*mat[272];
+base[16]=(-2.0)*mat[396]*cg[0]+(2.0)*mat[524]*cg[0];
+base[17]=(-2.0)*mat[397]*cg[1]+(2.0)*mat[525]*cg[1];
+base[18]=(-2.0)*mat[399]*cg[3]+(2.0)*mat[527]*cg[3]-1;
+base[19]=(-2.0)*mat[398]*cg[2]+(2.0)*mat[526]*cg[2];
+base[66]=(-2.0)*mat[400]+(2.0)*mat[528];
+base[24]=(2.0)*mat[268]*cg[0]+(-2.0)*mat[332]*cg[0];
+base[25]=(2.0)*mat[269]*cg[1]+(-2.0)*mat[333]*cg[1];
+base[26]=(2.0)*mat[271]*cg[3]+(-2.0)*mat[335]*cg[3];
+base[27]=(2.0)*mat[270]*cg[2]+(-2.0)*mat[334]*cg[2]-1;
+base[67]=(2.0)*mat[272]+(-2.0)*mat[336];
+base[72]=(1.0)*mat[396]*cg[0];
+base[73]=(1.0)*mat[397]*cg[1];
+base[74]=(1.0)*mat[399]*cg[3];
+base[75]=(1.0)*mat[398]*cg[2];
+base[80]=mat[400];base[81]=4;
+);
+
+function process_filter(x,base,st) local(y,i,rank) (
+ rank=base[81];y=base[80]*x+mem_multiply_sum(base+72,st,rank);
+ i=0;loop(rank,st[8+i]=base[64+i]*x+mem_multiply_sum(base+8*i,st,rank);i+=1;);
+ memcpy(st,st+8,rank);y;
+);
+function prewarp(f) local(w) (w=$pi*min(f,dsp_rate*.45)/dsp_rate;w/tan(w););
+function setup(base) local(model,hpr,lpr,wh,wl,target) (
+ model=floor(slider3+.5);
+ target=1/((2*$pi*slider1)^2*.00000022*.00000033);
+ hpr=model==0?max(0,min(50000,(-3300+sqrt(90000+4*target))/2)):max(0,min(47000,1/(2*$pi*slider1*.00000022)-1800));
+ lpr=max(0,min(10000,1/(2*$pi*slider2*sqrt(.0000000068*.0000000033))-(model==1?680:470)));
+ wh=prewarp(slider1);wl=prewarp(slider2);
+ model==0?(filter_0_1(base,hpr,wh);filter_0_0(base+100,lpr,wl);)
+ :model==1?(filter_1_1(base,hpr,wh);filter_1_0(base+100,lpr,wl);)
+ :(filter_2_1(base,hpr,wh);filter_2_0(base+100,lpr,wl););
+ base[390]=model;base[391]=slider1>20.001;base[392]=slider2<19999;
+);
+function process_bank(x,ch,base) local(st,h,l) (
+ st=base+200+ch*40;h=process_filter(x,base,st);x=base[391]?h:x;
+ l=process_filter(x,base+100,st+16);base[392]?l:x;
+);
+function initialize() (
+ active=0;nextbank=500;setup(active);memset(200,0,80);memset(700,0,80);
+ fade=1;dirty=0;lastsr=dsp_rate;fade_step=1/(dsp_rate*.02);
+);
+
+// Polyphase linear-phase half-band resampling.
+mem_set_values(70000,-0.00001409688033744,0.00002341982752835,-0.00004214793310870,0.00007020976673434,-0.00011044952548351,0.00016654923428251,-0.00024256600434930,0.00034350124224102,-0.00047480888882271,0.00064298207389522,-0.00085507217034239,0.00111929267338044,-0.00144457152404090,0.00184123274602522,-0.00232065796512354,0.00289613064256338,-0.00358275886453208,0.00439871251354218,-0.00536574997805684,0.00651138773008159,-0.00787092401452294,0.00949205338898772,-0.01144107687611658,0.01381499238591968,-0.01676184423611216,0.02052142468269243,-0.02550879442077789,0.03251088650529144,-0.04321814990911898,0.06203422665560406,-0.10512086417259939,0.31798753129467577,0.31798753129467577,-0.10512086417259939,0.06203422665560406,-0.04321814990911898,0.03251088650529144,-0.02550879442077789,0.02052142468269243,-0.01676184423611216,0.01381499238591968,-0.01144107687611658,0.00949205338898772,-0.00787092401452294,0.00651138773008159,-0.00536574997805684,0.00439871251354218,-0.00358275886453208,0.00289613064256338,-0.00232065796512354,0.00184123274602522,-0.00144457152404090,0.00111929267338044,-0.00085507217034239,0.00064298207389522,-0.00047480888882271,0.00034350124224102,-0.00024256600434930,0.00016654923428251,-0.00011044952548351,0.00007020976673434,-0.00004214793310870,0.00002341982752835,-0.00001409688033744);
+mem_set_values(70100,-0.00001975248313434,0.00007225093702981,-0.00019518503173940,0.00044214035277923,-0.00089020167804408,0.00164414166129304,-0.00284026561937190,0.00465353171275492,-0.00731057121535874,0.01112142603574243,-0.01655356443511922,0.02441984770024818,-0.03640384977672605,0.05686669540891334,-0.10189335389661018,0.31688671032734300,0.31688671032734300,-0.10189335389661018,0.05686669540891334,-0.03640384977672605,0.02441984770024818,-0.01655356443511922,0.01112142603574243,-0.00731057121535874,0.00465353171275492,-0.00284026561937190,0.00164414166129304,-0.00089020167804408,0.00044214035277923,-0.00019518503173940,0.00007225093702981,-0.00001975248313434);
+mem_set_values(70200,-0.00030195467428958,0.00139998051693335,-0.00426636500499313,0.01040545601749583,-0.02221324351158206,0.04453030831605068,-0.09346568441557947,0.31391150275596441,0.31391150275596441,-0.09346568441557947,0.04453030831605068,-0.02221324351158206,0.01040545601749583,-0.00426636500499313,0.00139998051693335,-0.00030195467428958);
+
+function os_up(x,base,coeff,n,delay) local(p) (
+ p=(base[768]-1)&127;base[768]=p;
+ base[p]=x;base[p+128]=x;
+ base[770]=base[p+delay];base[771]=2*mem_multiply_sum(coeff,base+p,n);
+);
+function os_down(even,odd,base,coeff,n,delay) local(p) (
+ p=(base[769]-1)&127;base[769]=p;
+ base[256+p]=even;base[384+p]=even;
+ base[512+p]=odd;base[640+p]=odd;
+ .5*base[256+p+delay]+mem_multiply_sum(coeff,base+512+p+1,n);
+);
+function os_setup() local(stage) (
+ os_stages=slider4 ? max(0,min(3,floor(slider4)-1)) : max(0,min(3,ceil(log(176400/srate)/log(2)-.000000001)));
+ os_factor=2^os_stages;dsp_rate=srate*os_factor;os_last_rate=srate;os_last_quality=slider4;
+ os_latency=os_stages==0?0:os_stages==1?64:os_stages==2?80:84;
+ memset(71000,0,8192);memset(80000,0,128);
+);
+
+function process_core() (
+left=process_bank(spl0,0,active);right=process_bank(spl1,1,active);
+fade<1?(
+ newleft=process_bank(spl0,0,nextbank);newright=process_bank(spl1,1,nextbank);
+ left+=fade*(newleft-left);right+=fade*(newright-right);
+ fade=min(1,fade+fade_step);fade>=1?active=nextbank;
+);
+spl0=left;spl1=right;
+
+);
+os_setup();initialize();
+@slider
+os_last_quality!=slider4?(os_setup();initialize(););
+dirty=1;
+
+pdc_delay=os_latency;pdc_bot_ch=0;pdc_top_ch=2;
+@block
+os_last_rate!=srate?(os_setup();initialize(););
+lastsr!=dsp_rate?initialize();
+dirty && fade>=1 ? (
+ nextbank=500-active;setup(nextbank);
+ active[390]==nextbank[390]?memcpy(nextbank+200,active+200,80):memset(nextbank+200,0,80);
+ fade=0;dirty=0;
+);
+
+pdc_delay=os_latency;pdc_bot_ch=0;pdc_top_ch=2;
+@sample
+abs(spl0)+abs(spl1)>0 ? seen_audio=1;
+seen_audio ? (
+
+os_stages==0 ? process_core() : (
+ os_src=80000;os_dst=80064;os_src[0]=spl0;os_src[16]=spl1;os_count=1;os_stage=0;
+ loop(os_stages,
+  os_i=0;os_n=64/(2^os_stage);os_delay=os_n*.5;os_coeff=70000+100*os_stage;
+  os_left=71000+1024*os_stage;os_right=os_left+4096;
+  loop(os_count,
+   os_up(os_src[os_i],os_left,os_coeff,os_n,os_delay);
+   os_up(os_src[16+os_i],os_right,os_coeff,os_n,os_delay);
+   os_dst[2*os_i]=os_left[770];os_dst[2*os_i+1]=os_left[771];
+   os_dst[16+2*os_i]=os_right[770];os_dst[17+2*os_i]=os_right[771];os_i+=1;
+  );
+  os_temp=os_src;os_src=os_dst;os_dst=os_temp;os_count*=2;os_stage+=1;
+ );
+ os_i=0;loop(os_count,
+  spl0=os_src[os_i];spl1=os_src[16+os_i];process_core();os_src[os_i]=spl0;os_src[16+os_i]=spl1;os_i+=1;
+ );
+ os_stage=os_stages-1;
+ loop(os_stages,
+  os_count*=.5;os_i=0;os_n=64/(2^os_stage);os_delay=os_n*.5;os_coeff=70000+100*os_stage;
+  os_left=71000+1024*os_stage;os_right=os_left+4096;
+  loop(os_count,
+   os_dst[os_i]=os_down(os_src[2*os_i],os_src[2*os_i+1],os_left,os_coeff,os_n,os_delay);
+   os_dst[16+os_i]=os_down(os_src[16+2*os_i],os_src[17+2*os_i],os_right,os_coeff,os_n,os_delay);os_i+=1;
+  );
+  os_temp=os_src;os_src=os_dst;os_dst=os_temp;os_stage-=1;
+ );
+ spl0=os_src[0];spl1=os_src[16];
+);
+
+) : (
+fade<1 ? (fade=min(1,fade+fade_step*os_factor);fade>=1?active=nextbank;);
+);

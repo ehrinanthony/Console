@@ -1,0 +1,60 @@
+desc:Console Lab - 176 stereo compressor study
+tags: dynamics compressor
+slider1:0<-20,20,0.1>Input trim (dB)
+slider2:0<-20,20,0.1>Output gain (dB)
+slider3:1<0,3,1{2,4,8,12}>Compression ratio
+slider4:0.4<0.1,1,0.01>Attack (ms)
+slider5:150<27,527,1>Release (ms)
+slider6:1<0,1,1{Out,In}>Compressor
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+@init
+ext_gr_meter=0;
+1120[0]=2;
+1120[1]=4;
+1120[2]=8;
+1120[3]=12;
+1216[0]=0;
+1216[1]=1;
+function emphasis(x) instance(lo,mid,hi) (
+  lo+=lp1*(x-lo); mid+=lp2*(x-mid); hi+=lp3*(x-hi);
+  // Three staggered shelves approximate the detector tilt. Unity at Normal.
+  x+weight*((x-lo)*.45+(x-mid)*.9+(x-hi)*1.8-x*.65);
+);
+lp1=1-exp(-2*$pi*120/srate); lp2=1-exp(-2*$pi*1000/srate);
+lp3=1-exp(-2*$pi*6300/srate);
+smooth=1-exp(-1/(.005*srate)); slow=1-exp(-1/(1.5*srate));
+power_coeff=1-exp(-1/(.0004*srate)); wet=1216[min(1,max(0,floor(slider6+.5)))];
+input_gain=10^(slider1/20); output_gain=10^(slider2/20); last_gain=1;
+@slider
+input_target=10^(slider1/20); output_target=10^(slider2/20);
+wet_target=1216[min(1,max(0,floor(slider6+.5)))]; ratio=1120[min(3,max(0,floor(slider3+.5)))]; fb=1; knee=8;
+threshold=0-22; weight=0*.5; auto_mode=0;
+attack=1-exp(-1000/(srate*slider4)); release=1-exp(-1000/(srate*slider5));
+rms_mode=0;
+@block
+ext_gr_meter=20*log10(max(0.0000000001,1+wet*(last_gain-1)));
+@sample
+input_gain+=smooth*(input_target-input_gain); output_gain+=smooth*(output_target-output_gain);
+wet+=smooth*(wet_target-wet);
+l=spl0*input_gain; r=spl1*input_gain;
+detector_gain=fb ? last_gain : 1;
+dl=detL.emphasis(l*detector_gain); dr=detR.emphasis(r*detector_gain);
+power=max(dl*dl,dr*dr); rms_power+=power_coeff*(power-rms_power);
+level=10*log10(max(0.00000000000000000001,rms_mode ? rms_power*2 : power));
+over=level-threshold;
+knee>0 && abs(over)<knee*.5 ? over=(over+knee*.5)^2/(2*knee) : over=max(over,0);
+// At equilibrium a feedback detector sees input minus gain reduction.
+slope=fb ? ratio-1 : 1-1/ratio;
+target=over*slope;
+memory+=slow*(reduction-memory);
+recovery=auto_mode ? release/(1+.5*min(30,memory)) : release;
+speed=target>reduction ? attack : recovery;
+// Limit feedback loop movement at the sub-sample attack settings.
+fb ? speed=min(speed,1/ratio);
+reduction+=speed*(target-reduction);
+last_gain=10^(-min(160,reduction)/20);
+spl0=l*(1+wet*(last_gain-1))*output_gain;
+spl1=r*(1+wet*(last_gain-1))*output_gain;

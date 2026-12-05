@@ -1,0 +1,12 @@
+function process_sos(x,ch,base) local(co,st,y,n) (
+ co=base+300;st=base+200+ch*40;n=base[393];
+ n>0?(y=co[0]*x+st[0];st[0]=co[1]*x-co[3]*y+st[1];st[1]=co[2]*x-co[4]*y;x=y;);
+ n>1?(y=co[5]*x+st[2];st[2]=co[6]*x-co[8]*y+st[3];st[3]=co[7]*x-co[9]*y;x=y;);
+ n>2?(y=co[10]*x+st[4];st[4]=co[11]*x-co[13]*y+st[5];st[5]=co[12]*x-co[14]*y;x=y;);
+ n>3?(y=co[15]*x+st[6];st[6]=co[16]*x-co[18]*y+st[7];st[7]=co[17]*x-co[19]*y;x=y;);
+ n>4?(y=co[20]*x+st[8];st[8]=co[21]*x-co[23]*y+st[9];st[9]=co[22]*x-co[24]*y;x=y;);
+ n>5?(y=co[25]*x+st[10];st[10]=co[26]*x-co[28]*y+st[11];st[11]=co[27]*x-co[29]*y;x=y;);
+ n>6?(y=co[30]*x+st[12];st[12]=co[31]*x-co[33]*y+st[13];st[13]=co[32]*x-co[34]*y;x=y;);
+ n>7?(y=co[35]*x+st[14];st[14]=co[36]*x-co[38]*y+st[15];st[15]=co[37]*x-co[39]*y;x=y;);
+x;
+);

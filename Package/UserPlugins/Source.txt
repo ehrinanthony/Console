@@ -1,0 +1,6 @@
+js_ReaScriptAPI 1.310 by Julian Sader (Windows x64)
+Official release: https://github.com/juliansader/ReaExtensions/tree/master/js_ReaScriptAPI/v1.310
+Source: https://github.com/juliansader/js_ReaScriptAPI
+License: MIT; see js_ReaScriptAPI-LICENSE.txt.
+SHA256: 7231862247EFCD935F14A648364F7808631CB99B0FD55EB5ED6AF1FBF7405072
+Used only to maximize the Ehrin Stage Mixer window.
