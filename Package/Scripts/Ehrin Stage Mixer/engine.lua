@@ -119,6 +119,17 @@ function M.tracks(collapsed)
   end
   if not hidden then list[#list+1]=t end
  end
+ -- Read the native mixer preference each frame so changes apply immediately.
+ -- 40081: Mixer: Toggle folder tracks grouping to left.
+ if R.GetToggleCommandState(40081)==1 then
+  local folders,ordinary={},{}
+  for _,t in ipairs(list) do
+   local target=R.GetMediaTrackInfo_Value(t,'I_FOLDERDEPTH')>0 and folders or ordinary
+   target[#target+1]=t
+  end
+  for _,t in ipairs(ordinary) do folders[#folders+1]=t end
+  list=folders
+ end
  return list,R.GetMasterTrack(0)
 end
 function M.name(t)

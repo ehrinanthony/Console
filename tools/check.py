@@ -9,7 +9,7 @@ lua=LuaRuntime()
 for path in PKG.rglob('*.lua'):
     lua.execute('assert(load(...))',path.read_text(encoding='utf-8-sig'))
 manifest=json.loads((PKG/'Release Manifest.json').read_text(encoding='utf-8'))
-assert manifest['version']=='6.45'
+assert manifest['version']=='6.46'
 for entry in manifest['files']:
     p=PKG/entry['path']
     assert p.is_file(),entry['path']

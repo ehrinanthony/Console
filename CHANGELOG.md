@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.46 — 2026-12-10
+
+- SSL fader index aligns with its dB scale at different strip heights.
+- SSL low-pass increases clockwise from 3 kHz to 20 kHz; added HP/LP symbols.
+- Console follows REAPER's Group Folders To Left preference live.
+- Refined ISA buttons, artwork, control placement and meter readouts.
+- Added cross-platform configuration archive packaging with payload/hash checks.
+
 ## 6.45 — 2026-12-05
 
 - Implemented working Mode 80 gain, color, EQ, high-pass and bus compression.

@@ -288,15 +288,15 @@ local function eqcell(t,title,gain,freq,cx,cy,w)
 end
 local function loudness(t,x,y,w)
  local values=E.meter_read()or {}
- local function value(v,s)return v and v>-99 and string.format('%.1f %s',v,s)or '−∞ '..s end
+ local function value(v)return v and v>-99 and string.format('%.1f',v)or '−∞' end
  for i,k in ipairs({'m','s'})do
   local yy=y+(i-1)*164*z
   text(i==1 and 'Momentary' or 'Short-Term',x,yy,w,13)
   instrument(R.GetTrackGUID(t)..'80'..k,values[k],x+8*z,yy+25*z,w-16*z,82*z,false)
-  text(value(values[k],'LUFS'),x,yy+116*z,w,14)
+  text(value(values[k]),x,yy+116*z,w,14)
  end
- text('Integrated',x,y+330*z,w,12);text(value(values.i,'LUFS'),x,y+351*z,w,15)
- text('True Peak',x,y+386*z,w,12);text(value(values.peak,'dBTP'),x,y+407*z,w,15)
+ text('Integrated',x,y+330*z,w,12);text(value(values.i),x,y+351*z,w,15)
+ text('True Peak',x,y+386*z,w,12);text(value(values.peak),x,y+407*z,w,15)
  button(t,'reset80','Reset',x+w*.27,y+444*z,w*.46,24*z,false,E.meter_reset,nil,true)
 end
 return function(t,x,y,w,scale,master,height)

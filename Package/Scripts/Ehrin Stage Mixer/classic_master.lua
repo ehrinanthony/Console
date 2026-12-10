@@ -143,7 +143,7 @@ return function(mode,t,x,y,z)
  local titleSize,valueSize=isRange and 8 or 7,isRange and 10 or 8
  local valueY=statsY+(isRange and 13 or 10)
  label('INTEGRATED',statsY,titleSize,nil,5,w/2-5);label('TRUE PEAK',statsY,titleSize,nil,w/2,w/2-5)
- label(fmt(vals.i),valueY,valueSize,nil,4,w/2-4);label(fmt(vals.peak)..(mode=='610' and '' or ' dBTP'),valueY,valueSize,nil,w/2,w/2-4)
+ label(fmt(vals.i),valueY,valueSize,nil,4,w/2-4);label(fmt(vals.peak),valueY,valueSize,nil,w/2,w/2-4)
  local resetH=(isRange or isISA) and 28 or 22
  local resetW=(isRange or isISA) and 48 or 27
  local resetX,resetY=(w-resetW)/2,infoY+((mode=='610' or isRange) and 34 or 18)

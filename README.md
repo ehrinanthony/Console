@@ -4,13 +4,19 @@ Console is a dockable mixer for REAPER with six analog-console-style panels,
 managed channel and bus effects, native track menus, routing, sends, and master
 metering. Built by Ehrin Anthony / Shadow Studios.
 
-**Current release: 6.45 · Windows x64 · MIT license**
+**Current release: 6.46 · Windows x64 · MIT license**
 
-[Download the latest Windows package](https://github.com/ehrinanthony/Console/releases/latest)
+[Download the latest release](https://github.com/ehrinanthony/Console/releases/latest)
+
+## Configuration Import
+
+The release also includes **Console-6.46-Cross-Platform.ReaperConfigZip** with the
+latest scripts, effects, artwork and optional theme. Import it using REAPER’s
+configuration import. Native extensions are supplied separately by the Windows installer.
 
 ## Install
 
-1. Download **Console-6.45-Windows-x64.zip** from Releases and extract the entire ZIP.
+1. Download **Console-6.46-Windows-x64.zip** from Releases and extract the entire ZIP.
 2. Close REAPER. Double-click **Install Console.cmd**. It verifies the package,
    backs up replaced files, and copies Console into your normal REAPER resource folder.
 3. Open REAPER. Choose **Actions > Show Action List > New Action > Load ReaScript**.

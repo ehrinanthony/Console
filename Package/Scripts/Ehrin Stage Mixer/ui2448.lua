@@ -237,14 +237,15 @@ function H.master(t,x,y,z)
  panel(x,y,w,621*z)
  gfx.set(.105,.112,.13,1);gfx.rect(x,y,w,155*z,1)
  local vals=E.meter_read() or {}
+ local function value(v)return v and v>-99 and string.format('%.1f',v) or '-inf' end
  for i,k in ipairs({'m','s'}) do
   local v=vals[k];local top=8+(i-1)*73
   H.face(x+8*z,y+(top+4)*z,91*z,37*z,k=='m' and 'MOMENTARY' or 'SHORT-TERM',((v or -48)+48)/48)
-  label(v and v>-99 and string.format('%.1f LUFS',v) or '-inf LUFS',0,top+49,108,8)
+  label(value(v),0,top+49,108,8)
  end
  for i,k in ipairs({'i','peak'})do
   local a=(i-1)*54;label(i==1 and 'INTEGRATED' or 'TRUE PEAK',a,163,54,8)
-  label(string.format('%s %s',vals[k] and vals[k]>-99 and string.format('%.1f',vals[k]) or '-inf',i==1 and 'LUFS' or 'dBTP'),a,177,54,8)
+  label(value(vals[k]),a,177,54,8)
  end
  key('reset','RESET',36,202,36,false,E.meter_reset)
  key('plugins','Plugins',4,249,32,E.plugins_enabled(t),function()R.TrackFX_Show(t,0,1)end)

@@ -38,7 +38,7 @@ local title=math.max(0,clientY-wy)
 gfx.init('',math.max(320,normalWidth-border*2),math.max(240,normalHeight-title-border),0,normalX,normalY)
 -- Use Windows' actual maximized state when the window-management extension is present.
 local mixerWindow
-if R.JS_Window_Find and R.JS_Window_Show then
+if R.GetOS():match('^Win') and R.JS_Window_Find and R.JS_Window_Show and R.JS_Window_Move and R.JS_Window_GetRect then
  local window=R.JS_Window_Find('Console',true);mixerWindow=window
  if window then
   if R.JS_Window_SetStyle then
@@ -384,14 +384,19 @@ local function draw_eq(t,x,y,w,part,height)
    marks={tostring(-bandRange),'9','3','0','3','9','+'..bandRange}
   end
   local v=E.read(t,kind,band,param,default)
-  knob(guid..kind..band..param,name,x+xx*s,y+yy*sy,31*s,cap,v,lo,hi,default,function(new)if E.valid(t) then E.write(t,kind,band,param,new) end end,unit,log,marks,1,param==2 or (kind=='filters' and band==1))
+  knob(guid..kind..band..param,name,x+xx*s,y+yy*sy,31*s,cap,v,lo,hi,default,function(new)if E.valid(t) then E.write(t,kind,band,param,new) end end,unit,log,marks,1,param==2)
   local h=hits[#hits]
   if h and h.key==guid..kind..band..param then h.eqHelp=true;h.eqReset=true end
  end
  local function eqbutton(label,xx,yy,ww,hh,on,fn,key)button(label,x+xx*s,y+yy*sy,ww*s,hh*s,on,fn,guid..key)end
  if part~='eq' then
- eqknob('Low-Pass Filter',96,91,colors.gray,'filters',1,0,3000,20000,20000,'kHz',true,{'20','12','8','5','4','3.5','3'})
+ eqknob('Low-Pass Filter',96,91,colors.gray,'filters',1,0,3000,20000,20000,'kHz',true,{'3','3.5','4','5','8','12','20'})
  eqknob('High-Pass Filter',247,154,colors.gray,'filters',0,0,20,350,20,'Hz',true,{'20','70','120','200','350'})
+ -- Filter-response symbols: flat then falling LP, rising then flat HP.
+ line(x+80*s,y+158*sy,x+101*s,y+158*sy,colors.muted)
+ line(x+101*s,y+158*sy,x+112*s,y+170*sy,colors.muted)
+ line(x+231*s,y+233*sy,x+242*s,y+221*sy,colors.muted)
+ line(x+242*s,y+221*sy,x+263*s,y+221*sy,colors.muted)
  eqbutton('In',212,19,68,38,E.enabled(t,'filters'),function()E.toggle(t,'filters')end,'filtersIn')
  text('FILTERS',x+10*s,y+218*sy,110*s,13*zoom,colors.muted);line(x+8*s+1,y+254*sy,x+w-8*s-1,y+254*sy,colors.muted)
  end
@@ -614,17 +619,17 @@ local function analog_loudness(key,value,x,y,w,h)
 end
 local function draw_loudness(t,x,y,w,h)
  local vals=E.meter_read();local z=zoom
- local function fmt(v,unit)if not v then return '— '..unit end;return v>-99 and string.format('%.1f %s',v,unit) or '−∞ '..unit end
+ local function fmt(v)if not v then return '—' end;return v>-99 and string.format('%.1f',v) or '−∞' end
  local faceW=w-12*z;local faceH=faceW*.48;local stride=faceH+55*z
  for i,key in ipairs({'m','s'})do
   local yy=y+(i-1)*stride
   text(i==1 and 'Momentary' or 'Short-Term',x,yy+3*z,w,12*z)
   analog_loudness(R.GetTrackGUID(t)..key,vals and vals[key],x+6*z,yy+24*z,faceW,faceH)
-  text(fmt(vals and vals[key],'LUFS'),x,yy+faceH+30*z,w,12*z)
+  text(fmt(vals and vals[key]),x,yy+faceH+30*z,w,12*z)
  end
  local yy=y+math.max(2*stride+12*z,h-155*z)
- text('Integrated',x,yy,w,12*z);text(fmt(vals and vals.i,'LUFS'),x,yy+20*z,w,18*z)
- text('Peak',x,yy+53*z,w,12*z);text(fmt(vals and vals.peak,'dBTP'),x,yy+73*z,w,18*z)
+ text('Integrated',x,yy,w,12*z);text(fmt(vals and vals.i),x,yy+20*z,w,18*z)
+ text('Peak',x,yy+53*z,w,12*z);text(fmt(vals and vals.peak),x,yy+73*z,w,18*z)
  button('Reset',x+w/2-32*z,yy+108*z,64*z,25*z,false,function()E.meter_reset()end,'meterReset',false,true)
 end
 
@@ -785,18 +790,17 @@ local function draw_strip(t,x,cw,master,outputHardware)
  if outputHardware then
   outputHardware(t,'volume',fx-43*zoom,y,64*zoom,fh,zoom)
  else
- rect(fx-2*zoom,y,5*zoom,fh,{18,21,18});line(fx+3*zoom,y,fx+3*zoom,y+fh,{133,138,130})
- for _,v in ipairs({12,0,-12,-24,-48,-90}) do local yy=y+(12-v)/102*fh;line(fx-19*zoom,yy,fx-12*zoom,yy,colors.muted);text(v==-90 and '−∞' or tostring(v),fx-48*zoom,yy-6*zoom,25*zoom,10*zoom,colors.muted) end
- -- Preserve the Stage50 image proportions while fitting the actual travel.
- -- A short fitted fader should not be dominated by an oversized cap.
+ -- Fit the cap below the divider; use its index line for both travel and scale.
  local aspect=hw/math.max(1,hh)
  local thumbH=math.min(fh*.32,76*zoom)
  local thumbW=thumbH*aspect
- -- Limit the cap's top edge, not its center, leaving one clear pixel below the line.
  local capTop=math.floor(dividerY+.5)+2
- local topCenter=capTop+thumbH/2
+ local topCenter=math.max(y,capTop+thumbH/2)
  local capTravel=math.max(1,y+fh-topCenter)
- fy=topCenter+(12-clamp(db,-90,12))/102*capTravel
+ local function faderY(value)return topCenter+(12-clamp(value,-90,12))/102*capTravel end
+ fy=faderY(db)
+ rect(fx-2*zoom,topCenter,5*zoom,capTravel,{18,21,18});line(fx+3*zoom,topCenter,fx+3*zoom,topCenter+capTravel,{133,138,130})
+ for _,v in ipairs({12,0,-12,-24,-48,-90}) do local yy=faderY(v);line(fx-19*zoom,yy,fx-12*zoom,yy,colors.muted);text(v==-90 and '−∞' or tostring(v),fx-48*zoom,yy-6*zoom,25*zoom,10*zoom,colors.muted) end
  if handle>=0 then
   local ix,iy=math.floor(fx-thumbW/2+.5),math.floor(fy-thumbH/2+.5)
   local iw,ih=math.max(1,math.floor(thumbW+.5)),math.max(1,math.floor(thumbH+.5))
@@ -945,7 +949,7 @@ local function draw_header()
  -- Keep the texture visible through the compact custom title area.
  gfx.blit(1,1,0,0,0,gfx.w,headerH,0,0,gfx.w,headerH)
  line(0,headerH-1,gfx.w,headerH-1,{16,19,21})
- hit({key='windowHeader',kind='windowHeader'},0,0,gfx.w-108*dpi,headerH)
+ if mixerWindow then hit({key='windowHeader',kind='windowHeader'},0,0,gfx.w-108*dpi,headerH)end
  -- Model selection lives in the custom window bar, without taking strip space.
  -- Register after the drag area so button clicks cannot start a window drag.
  local models={{'4000',52},{'80',42},{'610',42},{'API',52},{'A-Range',76},{'ISA',42}}
@@ -963,7 +967,7 @@ local function draw_header()
  end
  local labels={'−','□','X'}
  local actions={function()if mixerWindow then R.JS_Window_Show(mixerWindow,'SHOWMINIMIZED')end end,toggle_window,function()finish_drag();cancel_mode();cancel_bulk();R.SetExtState(section,'close','1',false)end}
- for i=1,3 do
+ for i=mixerWindow and 1 or 3,3 do
   local xx=gfx.w-(4-i)*36*dpi
   text(labels[i],xx,2*dpi,36*dpi,18*dpi,colors.muted)
   hit({key='windowControl'..i,kind='button',navigation=true,label=labels[i],click=actions[i]},xx,0,36*dpi,headerH)
@@ -1000,7 +1004,27 @@ local function track_context_menu(t)
  if not R.IsTrackSelected(t) then R.SetOnlyTrackSelected(t);selectionAnchor=t end
  local master=t==R.GetMasterTrack(0)
  local x,y=gfx.clienttoscreen(gfx.mouse_x,gfx.mouse_y)
- local result=Native.track_menu(t,x,y,not master and E.is_bus(t))
+ local result
+ if R.Console_ShowTrackMenu then
+  result=Native.track_menu(t,x,y,not master and E.is_bus(t))
+ else
+  local entries={'Track menu...'}
+  if not master then entries[#entries+1]=(E.is_bus(t) and '!' or '')..'Bus' end
+  entries[#entries+1]='>Mode'
+  local active=E.track_mode(t)
+  for _,mode in ipairs(E.mode_order)do
+   entries[#entries+1]=(mode==active and '!' or '')..E.mode_label(mode)
+  end
+  gfx.x,gfx.y=gfx.mouse_x,gfx.mouse_y
+  local choice=gfx.showmenu(table.concat(entries,'|'))
+  if choice==0 then return end
+  if choice==1 then
+   R.SetCursorContext(0,nil)
+   R.ShowPopupMenu('track_panel',math.floor(x),math.floor(y),R.GetMainHwnd(),t,0,0)
+   return
+  end
+  result=master and choice or choice-1
+ end
  if result==1 and not master and E.valid(t) then
   single('Toggle Bus Mode',function()E.toggle_bus(t)end)
  elseif type(result)=='number' and E.mode_order[result-1] and E.valid(t) then

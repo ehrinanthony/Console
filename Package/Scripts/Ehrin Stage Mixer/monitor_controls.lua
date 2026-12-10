@@ -20,7 +20,10 @@ end
 function M.key(label,x,y,w,h,z,state,record,isa)
  local top=state==2 and {181,235,180} or state==1 and {255,231,188} or {184,186,181}
  local bottom=state==2 and {65,161,82} or state==1 and {232,163,84} or {147,151,143}
- if isa and state==1 then top={241,214,142};bottom=top end
+ if isa then
+  if state==0 then top={235,235,226};bottom={185,186,180}
+  elseif state==1 then top={244,217,144};bottom=top end
+ end
  gfx.set(.06,.07,.08,1);gfx.rect(x-z,y-z,w+2*z,h+2*z,1)
  for row=0,math.max(1,math.ceil(h))-1 do
   local f=row/math.max(1,h-1)

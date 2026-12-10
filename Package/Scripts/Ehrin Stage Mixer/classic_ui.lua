@@ -308,6 +308,9 @@ local function render(mode,t,x,y,z,previousTrack,nextTrack)
   readout('Monitor',x+62*z,y+147*z,38*z,8*z,false,true)
  end
  if mode=='ISA' then
+  if not bus then
+   gfx.set(63/255,81/255,125/255,1);gfx.rect(x,y+469*z,L.w*z,24*z,1)
+  end
   local top=bus and 648 or 498
   gfx.set(63/255,81/255,125/255,1);gfx.rect(x,y+top*z,L.w*z,(L.h-top)*z,1)
   readout('PAN',x+(bus and 65 or 40)*z,y+(bus and 649 or 497)*z,32*z,9*z,false)
@@ -357,7 +360,7 @@ local function render(mode,t,x,y,z,previousTrack,nextTrack)
    if name=='Pan' then a=a+3;w=26;h=26
    elseif name=='REC' or name=='Solo' or name=='Mute' then
     b=bus and 706 or 548
-    if bus then a=6+26*({REC=0,Solo=1,Mute=2})[name];w=22;h=16 end
+    a=6+26*({REC=0,Solo=1,Mute=2})[name];w=22;h=16
    elseif c.cap then h=h+b-570;b=570 end
   end
   if mode=='ISA' and (name=='Auto release' or name=='Compressor in') then
@@ -365,7 +368,8 @@ local function render(mode,t,x,y,z,previousTrack,nextTrack)
    h=h/2
   end
   if mode=='ISA' and (name=='Plugins' or name=='Sends' or name=='Routing') then
-   a=({Plugins=11,Sends=42,Routing=73})[name];w=28;h=22
+   local col=({Plugins=0,Sends=1,Routing=2})[name]
+   a=(bus and 11 or 5)+col*(bus and 31 or 26);w=bus and 28 or 24;h=22
    gfx.set(63/255,81/255,125/255,1);gfx.rect(x+(a-1)*z,y+(b-1)*z,(w+2)*z,(h+2)*z,1)
   end
   local rangeComp=mode=='A-Range' and bus and unit==2 and p~=nil
@@ -407,7 +411,7 @@ local function render(mode,t,x,y,z,previousTrack,nextTrack)
   elseif native[name] then
    local n=native[name];local on=R.GetMediaTrackInfo_Value(t,n[2])~=0
    if mode=='API' then hardware2448.key(name,xx,yy,ww,hh,z,on)
-   elseif mode=='ISA' and bus then monitor.key(name=='Solo' and 'S' or name=='Mute' and 'C' or '',xx,yy,ww,hh,z,on and 1 or 0,name=='REC',true)
+   elseif mode=='ISA' and name~='Polarity' then monitor.key(name=='Solo' and 'S' or name=='Mute' and 'C' or '',xx,yy,ww,hh,z,on and 1 or 0,name=='REC',true)
    else blit(c.frames[on and 17 or 1],a,b)end
    item.kind='button';item.key=guid..n[1];item.click=function()E.control_button(t,n[1])end
   elseif name=='Plugins' or name=='Routing' or name=='Sends' then
@@ -588,7 +592,7 @@ local function render(mode,t,x,y,z,previousTrack,nextTrack)
   monitor.hit(t,mx,my,12*z,12*z)
  elseif mode=='ISA' then
   if bus then monitor.button(t,x+84*z,y+706*z,22*z,16*z,z,true)
-  else monitor.button(t,x+4*z,y+704*z,22*z,16*z,z,true)end
+  else monitor.button(t,x+84*z,y+471*z,22*z,20*z,z,true)end
  elseif mode=='A-Range' then
   local state=monitor.state(t)
   for _,c in ipairs(L.controls)do if c.name=='Input gain' then

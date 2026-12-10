@@ -1,3 +1,13 @@
+Console 6.46 — Mixer Controls And Folder Grouping
+
+## 6.46 — 2026-12-10
+
+- SSL fader index aligns with its dB scale at different strip heights.
+- SSL low-pass increases clockwise from 3 kHz to 20 kHz; added HP/LP symbols.
+- Console follows REAPER's Group Folders To Left preference live.
+- Refined ISA buttons, artwork, control placement and meter readouts.
+- Added cross-platform configuration archive packaging with payload/hash checks.
+
 Console 6.45 — Separate Filters And EQ Pre
 
 4000 channels: compressor/gate and EQ now share one JSFX. In Gain/Dyn, EQ Pre

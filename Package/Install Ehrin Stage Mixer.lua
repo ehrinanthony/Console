@@ -1,5 +1,5 @@
 -- Run this file from REAPER's Action List > ReaScript > Load, then Run.
--- Matching payload version 6.45, December 5, 2026. Console.
+-- Matching payload version 6.46, December 5, 2026. Console.
 local R=reaper
 local source=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
 local resource=R.GetResourcePath()..'/'
