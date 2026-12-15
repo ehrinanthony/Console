@@ -1,7 +1,7 @@
 """Package checked-in binaries/assets; does not rebuild or modify installed apps."""
 from pathlib import Path
 import hashlib,json,re,subprocess,sys,zipfile,shutil
-ROOT=Path(__file__).resolve().parents[1];PKG=ROOT/'Package';VERSION='6.46'
+ROOT=Path(__file__).resolve().parents[1];PKG=ROOT/'Package';VERSION='6.47'
 manifest=PKG/'Release Manifest.json'
 payload=sorted(p.relative_to(PKG).as_posix() for folder in ['Scripts','Effects','ColorThemes','UserPlugins'] for p in (PKG/folder).rglob('*') if p.is_file())
 installer=PKG/'Install Ehrin Stage Mixer.lua'

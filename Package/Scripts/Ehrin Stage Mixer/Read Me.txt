@@ -1,4 +1,13 @@
-Console 6.46 — Mixer Controls And Folder Grouping
+Console 6.47 — Track Selection And Reordering
+
+## 6.47 — 2026-12-15
+
+- Select a track in Console, the native mixer or the arrange view to follow it across all three views.
+- Drag a name strip to reorder a track or a selected group in the project. Hold near an edge to scroll, release at the green line to move or press Escape to cancel. REAPER Undo reverses the move.
+- Use the arrow on an armed track to choose its input. The rest of the name strip handles selection and dragging.
+- Right-click Solo to toggle Solo Defeated. Use Shift with the mouse wheel to scroll by nearly a full mixer page.
+
+Master and pinned Sub-Masters stay fixed in Console. Track visibility and folder grouping preferences still apply.
 
 ## 6.46 — 2026-12-10
 
@@ -200,6 +209,8 @@ Sends below Plugins opens a popup with destination names and colored knobs.
 Send names use a larger font. Click a send knob without dragging to reset it to silence; drag to adjust. Click its dB readout to edit inline (including -inf). The popup controls the same real sends as before. Close, Escape, or a click
 outside the popup dismisses it. More than eight sends use Previous/Next pages.
 Escape closes the popup first; Ctrl+M still closes the whole mixer.
+Drag a track name or an empty strip area left or right and release at the green line to reorder tracks in the REAPER project, including the arrange view and native mixer. Drag a selected track to move the selection together. Hold near either edge to scroll or press Escape to cancel. Use Undo to reverse a move. Master and pinned Sub-Masters stay fixed. Mixer visibility and folder grouping still apply.
+
 The lower name strip highlights REAPER's selected tracks. Click to select one, Ctrl-click to toggle a track, and Shift-click to select a range. Selection changes from native REAPER and connected control surfaces are reflected automatically and newly selected visible tracks scroll into view. When armed, the input name remains visible; use its right-hand arrow to choose an input. Cut, Solo, Pan and Volume operate
 the real REAPER track; the master provides Balance and Mono.
 The fader is on the left. The small plug and arrow buttons open Plugins and Sends.
@@ -390,7 +401,8 @@ The compressor is displayed above the filters and Pink EQ, keeping the filter/EQ
 
 SELECTED-TRACK CONTROLS AND FAST SCROLLING
 Controls on a selected track also affect the other selected tracks. Switches set one shared state; knob/fader changes preserve relative differences (frequency and Q move proportionally), clamped at each control's limits. The Master stays independent. Compressor controls apply only to selected Sub-Masters; Pink remains locked, and Pink multipliers do not link to E-series Bell switches. Routing, send destinations, input selection, and names remain individual.
-Scroll three channels per wheel notch; Shift-wheel moves roughly a screenful. Click the scrollbar to jump, or drag its thumb across the session. Home/End jump to the first/last channels; Page Up/Page Down move by a screenful.
+Right-click Solo and choose Solo Defeated to keep an unmuted track audible when other tracks are soloed. The Solo button lights red while Solo Defeated is enabled, even when Solo is also on. On a selected track, this sets the same state for all selected tracks.
+Scroll two standard channels per wheel notch. Shift-wheel moves roughly a screenful. Click the scrollbar to jump, or drag its thumb across the session. Home/End jump to the first/last channels; Page Up/Page Down move by a screenful.
 The exact name Sub-Master automatically selects its controls. A converted track retains its Sub-Master role even if renamed. Naming alone does not reroute audio.
 
 Display-only FX lookup caches are cleared before interaction and rebuilt each frame, so external edits remain visible. Renaming a track with an existing ordinary EQ does not reuse that EQ as a compressor: the Sub-Master processor is created on explicit use/conversion and the existing FX remain intact.

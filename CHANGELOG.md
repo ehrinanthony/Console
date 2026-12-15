@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.47 — 2026-12-15
+
+- Select a track in Console, the native mixer or the arrange view to follow it across all three views.
+- Drag a name strip to reorder a track or a selected group in the project. Hold near an edge to scroll, release at the green line to move or press Escape to cancel. REAPER Undo reverses the move.
+- Use the arrow on an armed track to choose its input. The rest of the name strip handles selection and dragging.
+- Right-click Solo to toggle Solo Defeated. Use Shift with the mouse wheel to scroll by nearly a full mixer page.
+
+Master and pinned Sub-Masters stay fixed in Console. Track visibility and folder grouping preferences still apply.
+
 ## 6.46 — 2026-12-10
 
 - SSL fader index aligns with its dB scale at different strip heights.

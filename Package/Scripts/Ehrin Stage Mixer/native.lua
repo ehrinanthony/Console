@@ -24,6 +24,56 @@ return function(R)
   if not name then return nil end
   return normalize((ctrl and 'Ctrl+' or '')..(alt and 'Alt+' or '')..(shift and 'Shift+' or '')..name)
  end
+ -- REAPER owns selection. Reveal changes once, leaving manual scrolling alone.
+ function M.follow_selection(previous,requested,section)
+  local count=R.CountSelectedTracks(0)
+  local current={count=count}
+  local focus
+  for i=0,count-1 do
+   local t=R.GetSelectedTrack(0,i)
+   current[t]=true
+   if not previous[t] or (count==1 and previous.count~=1) then focus=t end
+  end
+  if current[requested] then focus=requested end
+  if focus then
+   for t in pairs(current) do
+    if t~='count' and (t==focus or not previous[t]) then
+     local parent=R.GetParentTrack(t)
+     while parent do
+      R.SetExtState(section,'folder:'..R.GetTrackGUID(parent),'0',true)
+      parent=R.GetParentTrack(parent)
+     end
+    end
+   end
+   local under,where=R.GetThingFromPoint(R.GetMousePosition())
+   if R.IsTrackVisible(focus,true) and (under~=focus or not (where or ''):match('^mcp')) then
+    R.SetMixerScroll(focus)
+   end
+   if R.IsTrackVisible(focus,false) and (under~=focus or not (where or ''):match('^tcp')) then
+    R.Main_OnCommandEx(40913,0,0) -- Track: Vertical scroll selected tracks into view
+   end
+  end
+  return current,focus
+ end
+ -- Project indices include hidden tracks. Never drop a folder inside itself.
+ function M.drop_index(target,after,selected,is_sub)
+  for t in pairs(selected) do if is_sub(t) then return nil end end
+  local parent=target
+  while parent do
+   if selected[parent] then return nil end
+   parent=R.GetParentTrack(parent)
+  end
+  local index=R.GetMediaTrackInfo_Value(target,'IP_TRACKNUMBER')-1
+  if after then
+   index=index+1
+   local depth=R.GetMediaTrackInfo_Value(target,'I_FOLDERDEPTH')
+   while depth>0 and index<R.CountTracks(0) do
+    depth=depth+R.GetMediaTrackInfo_Value(R.GetTrack(0,index),'I_FOLDERDEPTH')
+    index=index+1
+   end
+  end
+  return index
+ end
  function M.select_all()
   R.SetTrackSelected(R.GetMasterTrack(0),false)
   for i=0,R.CountTracks(0)-1 do R.CSurf_OnSelectedChange(R.GetTrack(0,i),1) end

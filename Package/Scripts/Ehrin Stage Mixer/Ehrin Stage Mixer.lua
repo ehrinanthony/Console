@@ -1,12 +1,12 @@
 -- @description Console
--- @version 6.45
+-- @version 6.47
 -- Dockable analog mixer; no TCP, track layout, routing, or theme preference writes.
 local R=reaper
 if R.set_action_options then R.set_action_options(1) end -- Re-running the action toggles it off without a prompt.
 local dir=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
 local E=dofile(dir..'engine.lua')
 local Native=dofile(dir..'native.lua')(R)
-local nativeSelection={}
+local nativeSelection,requestedTrack,trackDrag={},nil,nil
 local section='EhrinStageMixer'
 -- A transparent analyzer in Monitoring FX is post-Master-fader.
 local meterOK,meterError=pcall(E.meter_start)
@@ -108,6 +108,7 @@ local function hit(item,x,y,w,h)
   local t=controlTrack;local guid=R.GetTrackGUID(t)
   if item.key:sub(1,#guid)==guid then
    local key=item.key:sub(#guid+1)
+   if key=='select' then item.selectTrack=t end
    if key:lower()=='plugins' then item.pluginsTrack=t end
    if item.set and (key=='volume' or key=='pan' or key:match('^eq%d%d$') or key:match('^filters%d%d$') or key:match('^comp%d+$') or key:match('^dyn_%d+$') or key:match('^n80_%d+$') or key:match('^classic_%d_%d+$')) then
     local setter=nil
@@ -116,6 +117,17 @@ local function hit(item,x,y,w,h)
      if setter then setter(value)end
     end
    elseif item.kind=='button' and not item.navigation and t~=R.GetMasterTrack(0) then
+    if key=='solo' then
+     item.soloTrack=t
+     item.defeated=R.GetMediaTrackInfo_Value(t,'B_SOLO_DEFEAT')~=0
+     item.tooltip=true
+     item.help=item.defeated and 'Solo Defeated (Right-Click To Disable)' or 'Solo (Right-Click For Solo Defeat)'
+     -- All six modes draw their normal Solo face before registering the button.
+     if item.defeated then
+      local left,top=math.floor(x+.5),math.floor(y+.5)
+      gfx.muladdrect(left,top,math.floor(x+w+.5)-left,math.floor(y+h+.5)-top,1.45,.24,.26)
+     end
+    end
     local click=item.click
     local deferred=key=='eqIn' or key=='filtersIn' or key=='eqModel' or key=='hfBell' or key=='lfBell' or key=='compIn' or key:match('^n80toggle_%d+$')
     item.bulk=deferred
@@ -489,6 +501,7 @@ local function select_track(t)
  else
   R.SetOnlyTrackSelected(t);selectionAnchor=t
  end
+ requestedTrack=R.IsTrackSelected(t) and t or nil
  R.TrackList_AdjustWindows(false);R.UpdateArrange()
 end
 local function input_selector(t,x,y,w,h,dark)
@@ -497,7 +510,7 @@ local function input_selector(t,x,y,w,h,dark)
  if dark then gfx.set(.18,.17,.14,1)else gfx.set(.91,.91,.87,1)end
  gfx.triangle(cx-size,cy-size*.45,cx+size,cy-size*.45,cx,cy+size*.65)
  hit({key=R.GetTrackGUID(t)..'input',kind='button',navigation=true,label='Select Input',
-  click=function()choose_input(t)end},x,y,w,h)
+  click=function()choose_input(t)end},x+w-math.min(w,h),y,math.min(w,h),h)
 end
 local function folder_icon(t,x,y,w,h,darkInk,drawOnTape)
  local guid=R.GetTrackGUID(t);local closed=collapsed(guid)
@@ -841,7 +854,7 @@ local function draw_strip(t,x,cw,master,outputHardware)
  return y+45*zoom
 end
 local function finish_drag()
- routeDrag=nil
+ trackDrag=nil;routeDrag=nil
  if drag then if not drag.navigation then end_undo(drag.label) end;drag=nil end
 end
 local function draw_sends_popup()
@@ -1031,13 +1044,65 @@ local function track_context_menu(t)
   start_mode(E.mode_order[result-1],t)
  end
 end
+-- Keep a multi-selection intact until we know whether this is a click or a move.
+local function press_track(t)
+ if (gfx.mouse_cap&12)~=0 or t==R.GetMasterTrack(0) or E.is_sub(t) then select_track(t);return end
+ local group=R.IsTrackSelected(t) and R.CountSelectedTracks(0)>1
+ if not group then select_track(t) end
+ local selected={}
+ for i=0,R.CountSelectedTracks(0)-1 do
+  local tr=R.GetSelectedTrack(0,i)
+  selected[tr]=true
+ end
+ trackDrag={track=t,x=gfx.mouse_x,y=gfx.mouse_y,group=group,selected=selected,count=R.CountSelectedTracks(0)}
+end
+local function move_tracks(d,down)
+ local x,y=gfx.mouse_x,gfx.mouse_y
+ if not down then trackDrag=nil end
+ if not E.valid(d.track) or not R.IsTrackSelected(d.track) or R.CountSelectedTracks(0)~=d.count then trackDrag=nil;return end
+ for i=0,d.count-1 do
+  local t=R.GetSelectedTrack(0,i)
+  if not d.selected[t] then trackDrag=nil;return end
+ end
+ if not d.moved and math.abs(x-d.x)+math.abs(y-d.y)<math.max(5,6*zoom) then
+  if not down and d.group then select_track(d.track) end
+  return
+ end
+ d.moved=true;lastKey=''
+ if x<0 or x>=viewW or y<headerH or y>=gfx.h-16 then return end
+ local edge=math.min(viewW/4,28*dpi)
+ if down and (x<edge or x>viewW-edge) then
+  scrollX=scrollX+(x<edge and -1 or 1)*14*dpi
+ end
+ local target,after,marker
+ for _,ch in ipairs(channels) do
+  if ch.x<viewW and x>=ch.x then
+   target=ch.track;after=x>=ch.x+ch.w/2
+   marker=ch.x+(after and ch.w or 0)
+  end
+ end
+ if not target and channels[1] and channels[1].x<viewW then target=channels[1].track;marker=channels[1].x end
+ if not target then return end
+ local index=Native.drop_index(target,after,d.selected,E.is_sub)
+ if not index then return end
+ if down then
+  rect(clamp(marker-2*dpi,0,math.max(0,viewW-4*dpi)),headerH,4*dpi,gfx.h-headerH-16,{104,236,202})
+ else
+  single('Reorder Tracks',function()
+   if R.ReorderSelectedTracks(index,0) then
+    R.TrackList_AdjustWindows(false);R.UpdateArrange()
+    requestedTrack=d.track;selectionAnchor=d.track
+   end
+  end)
+ end
+end
 local function interact()
  local cap=gfx.mouse_cap;local down=(cap&1)==1;local was=(previousCap&1)==1
  hover=nil
  for i=#hits,1,-1 do local h=hits[i];if gfx.mouse_x>=h.x and gfx.mouse_x<h.x+h.w and gfx.mouse_y>=h.y and gfx.mouse_y<h.y+h.h then hover=h;break end end
  if down and not was and not hover and not editor and not popup then
   for _,ch in ipairs(channels) do
-   if gfx.mouse_y>=headerH and gfx.mouse_x>=ch.x and gfx.mouse_x<ch.x+ch.w then select_track(ch.track);break end
+   if gfx.mouse_y>=headerH and gfx.mouse_x>=ch.x and gfx.mouse_x<ch.x+ch.w then press_track(ch.track);break end
   end
  end
  if down and not was and hover then
@@ -1057,7 +1122,7 @@ local function interact()
    if h.doubleClick and (cap&12)==0 and lastKey==h.key and now-lastClick<.5 then
     h.doubleClick();lastKey='';lastClick=0
    else
-    if h.navigation then h.click() else single(h.label,h.click) end
+    if h.selectTrack then press_track(h.selectTrack) elseif h.navigation then h.click() else single(h.label,h.click) end
     lastKey=h.key;lastClick=now
    end
   elseif h.kind=='scrollX' or h.kind=='scrollY' then
@@ -1083,6 +1148,7 @@ local function interact()
    lastClick=now;lastKey=h.key
   end
  end
+ if trackDrag then move_tracks(trackDrag,down) end
  if windowDrag then
   if not down then windowDrag=nil
   else
@@ -1144,7 +1210,13 @@ local function interact()
   finish_drag()
  end
  if (cap&2)==2 and (previousCap&2)==0 then
-  if hover and hover.pluginsTrack and not popup and not modeJob and not bulkJob then
+  if hover and hover.soloTrack and not popup and not modeJob and not bulkJob then
+   local t=hover.soloTrack
+   gfx.x=gfx.mouse_x;gfx.y=gfx.mouse_y
+   if gfx.showmenu((hover.defeated and '!' or '')..'Solo Defeated')==1 then
+    single('Toggle Solo Defeat',function()E.control_button(t,'soloDefeat')end)
+   end
+  elseif hover and hover.pluginsTrack and not popup and not modeJob and not bulkJob then
    local t=hover.pluginsTrack
    local enable=not E.plugins_enabled(t)
    local title=enable and 'Enable All Plugins' or 'Disable All Plugins'
@@ -1163,16 +1235,16 @@ local function interact()
    elseif not hover or hover.kind=='windowHeader' then context_menu() end
   end
  end
+ local wheelStep=(cap&8)~=0 and viewW*.9 or (170*zoom-2)*2
  if gfx.mouse_wheel~=0 then
   if (cap&4)==4 and hover and (hover.kind=='knob' or hover.kind=='fader') then
    local h=hover;single(h.label,function()h.set(denormalize(clamp(normalize(h.value,h.lo,h.hi,h.log)+gfx.mouse_wheel/120*.004,0,1),h.lo,h.hi,h.log))end)
   elseif not popup then
-   local step=(cap&8)~=0 and viewW*.9 or (170*zoom-2)*3
-   scrollX=scrollX-gfx.mouse_wheel/120*step
+   scrollX=scrollX-gfx.mouse_wheel/120*wheelStep
   end
   gfx.mouse_wheel=0
  end
- if gfx.mouse_hwheel~=0 then if not popup then scrollX=scrollX-gfx.mouse_hwheel/120*((cap&8)~=0 and viewW*.9 or (170*zoom-2)*3)end;gfx.mouse_hwheel=0 end
+ if gfx.mouse_hwheel~=0 then if not popup then scrollX=scrollX-gfx.mouse_hwheel/120*wheelStep end;gfx.mouse_hwheel=0 end
  previousCap=cap
 end
 local render80=dofile(dir..'ui80.lua')({R=R,E=E,utility_icon=utility_icon,text=text,gradient=gradient,hit=hit,meter=draw_meter,analog=analog_loudness,draw_name=draw_name,
@@ -1188,7 +1260,7 @@ local function frame()
  if R.GetExtState(section,'close')=='1' then cancel_mode();gfx.quit();return end
  R.SetExtState(section,'heartbeat',tostring(R.time_precise()),false)
  local current=R.EnumProjects(-1,'')
- if current~=project then cancel_mode();cancel_bulk();E.meter_reset();finish_drag();project=current;scrollX=0;scrollY=0;popup=nil;editor=nil;selectionAnchor=nil;previousSelection={} end
+ if current~=project then cancel_mode();cancel_bulk();E.meter_reset();finish_drag();project=current;scrollX=0;scrollY=0;popup=nil;editor=nil;selectionAnchor=nil;previousSelection={};nativeSelection={};requestedTrack=nil end
  if bulkJob or modeJob then
   -- Keep the last channel image while loading. Polling every displayed JSFX
   -- between insertions adds expensive host synchronizations to the batch.
@@ -1203,19 +1275,10 @@ local function frame()
  end
  E.sync_classic_tracks(project)
  -- External selections must reveal channels hidden by Console's folder collapse.
- local selectedNative={}
- for i=0,R.CountTracks(0)-1 do
-  local t=R.GetTrack(0,i)
-  if R.IsTrackSelected(t) then
-   local guid=R.GetTrackGUID(t);selectedNative[guid]=true
-   if not nativeSelection[guid] then
-    selectionAnchor=t
-    local parent=R.GetParentTrack(t)
-    while parent do R.SetExtState(section,'folder:'..R.GetTrackGUID(parent),'0',true);parent=R.GetParentTrack(parent) end
-   end
-  end
- end
- nativeSelection=selectedNative
+ local focus
+ nativeSelection,focus=Native.follow_selection(nativeSelection,requestedTrack,section)
+ if focus and not requestedTrack then selectionAnchor=focus end
+ requestedTrack=nil
  local tracks,master=E.tracks(collapsed)
  local pinned,ordinary={},{}
  for _,t in ipairs(tracks)do
@@ -1280,7 +1343,7 @@ local function frame()
  for i,t in ipairs(tracks) do
   if R.IsTrackSelected(t) then
    local guid=R.GetTrackGUID(t);selectedNow[guid]=true
-   if not previousSelection[guid] then follow=i end
+   if t==focus or (not focus and not previousSelection[guid]) then follow=i end
   end
  end
  previousSelection=selectedNow
@@ -1331,9 +1394,9 @@ local function frame()
  draw_bulk_progress()
  E.end_frame() -- Never reuse display lookups across edits or external changes.
  interact()
- if hover and (hover.eqHelp or hover.tooltip) and not editor and not popup then
+ if not trackDrag and hover and (hover.eqHelp or hover.tooltip) and not editor and not popup then
   local value=hover.value
-  local label=hover.tooltip and hover.label or hover.label..': '..string.format('%.2f',hover.unit=='kHz' and value/1000 or value)..(hover.unit and ' '..hover.unit or '')
+  local label=hover.tooltip and (hover.help or hover.label) or hover.label..': '..string.format('%.2f',hover.unit=='kHz' and value/1000 or value)..(hover.unit and ' '..hover.unit or '')
   local size=math.max(12,math.floor(13*zoom))
   gfx.setfont(1,'Segoe UI',size)
   local tw=math.min(gfx.w-16,gfx.measurestr(label)+16)
@@ -1348,7 +1411,7 @@ local function frame()
  local ctrlM=(gfx.mouse_cap&4)==4 and (key==13 or key==77 or key==109)
  if key==27 and bulkJob then cancel_bulk();key=0 end
  if editor and key>=0 and not ctrlM then editor_key(key);key=0 end
- if key==27 and routeDrag then routeDrag=nil;previousCap=gfx.mouse_cap;key=0 end
+ if key==27 and (routeDrag or trackDrag) then trackDrag=nil;routeDrag=nil;previousCap=gfx.mouse_cap;key=0 end
  if key==27 and popup then finish_drag();popup=nil;key=0 end
  if key==27 then finish_drag();key=0 end
  if key>=0 and not ctrlM then

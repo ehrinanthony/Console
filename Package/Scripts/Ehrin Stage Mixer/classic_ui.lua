@@ -680,12 +680,9 @@ local function render(mode,t,x,y,z,previousTrack,nextTrack)
   else A.text(label,x+(a+inset)*z,y+b*z,(w-inset-(armed and h*.8 or 0))*z,h*z*.76,ink)end
  end
  local xx,yy,ww,hh=x+(a+inset)*z,y+b*z,(w-inset)*z,h*z
- if armed then
-  A.input_selector(t,xx,yy,ww-endSpace*z,hh,darkInk)
- else
-  A.hit({key=guid..'select',kind='button',navigation=true,label='Select Track',click=function()A.select(t)end,
-   doubleClick=function()A.rename(t)end},xx,yy,ww,hh)
- end
+ A.hit({key=guid..'select',kind='button',navigation=true,label='Select Track',click=function()A.select(t)end,
+  doubleClick=not armed and function()A.rename(t)end or nil},xx,yy,ww,hh)
+ if armed then A.input_selector(t,xx,yy,ww-endSpace*z,hh,darkInk) end
  if folder then A.folder_icon(t,x+a*z,yy,inset*z,hh,darkInk,mode=='610' and ink_folder or mode=='API' and hardware2448.folder_triangle or nil)end
  if mode=='API' then hardware2448.divider(x,y,z,L.h)end
  if mode=='ISA' then isa_edges(x,y,L.w,L.h,z)end

@@ -6,7 +6,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / 'Package'
-ARCHIVE = ROOT.parent / 'output/Console-6.46-Cross-Platform.ReaperConfigZip'
+ARCHIVE = ROOT.parent / 'output/Console-6.47-Cross-Platform.ReaperConfigZip'
 
 ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
 flags = b'FLAGS ctheme jseffect reascript'

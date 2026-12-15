@@ -505,7 +505,7 @@ function M.control_gesture(source,key,enqueue)
 end
 function M.control_button(source,key,enqueue)
  local targets=M.control_targets(source)
- local common={polarity=true,solo=true,mute=true,record=true,monitor=true,plugins=true}
+ local common={polarity=true,solo=true,soloDefeat=true,mute=true,record=true,monitor=true,plugins=true}
  if not common[key] then
   local matching={};for _,t in ipairs(targets)do if M.track_mode(t)==M.track_mode(source)then matching[#matching+1]=t end end
   targets=matching
@@ -538,7 +538,7 @@ function M.control_button(source,key,enqueue)
   local desired=not M.comp_enabled(source)
   apply(function(t)if M.is_bus(t) and M.comp_enabled(t)~=desired then M.comp_toggle(t)end end)
  else
-  local specs={mute={'B_MUTE',R.CSurf_SetSurfaceMute},solo={'I_SOLO',R.CSurf_SetSurfaceSolo},record={'I_RECARM',R.CSurf_SetSurfaceRecArm},polarity={'B_PHASE'},monitor={'I_RECMON'}}
+  local specs={mute={'B_MUTE',R.CSurf_SetSurfaceMute},solo={'I_SOLO',R.CSurf_SetSurfaceSolo},soloDefeat={'B_SOLO_DEFEAT'},record={'I_RECARM',R.CSurf_SetSurfaceRecArm},polarity={'B_PHASE'},monitor={'I_RECMON'}}
   local spec=specs[key];if not spec then return false end
   local old=R.GetMediaTrackInfo_Value(source,spec[1])
   local desired=key=='monitor' and (old+1)%3 or (old==0 and 1 or 0)
