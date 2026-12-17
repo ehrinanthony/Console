@@ -1,6 +1,7 @@
 -- Hardware faces are drawn at the current strip scale. Concentric rotors
 -- share an axis, but each has its own pointer, parameter and hit region.
 return function(A,readout,output,dir)
+local setfont=A.setfont or gfx.setfont
 local R,E=A.R,A.E
 local H={}
 local function panel(x,y,w,h) gfx.set(.15,.16,.20,1);gfx.rect(x,y,w,h,1) end
@@ -58,7 +59,7 @@ function H.knob(name,x,y,w,h,f,spec)
      dx,dy=21*math.sin(angle),-21*math.cos(angle)
     end
     local n=tonumber(value);local text=inner and n and n>=1000 and string.format('%gk',n/1000) or value
-    gfx.setfont(1,'Arial',math.max(6,math.floor(5.3*z+.5)))
+    setfont(1,'Arial',math.max(6,math.floor(5.3*z+.5)))
     if inner then gfx.set(.30,.72,.91,1)else gfx.set(.92,.92,.87,1)end
     gfx.x=cx+dx*z-gfx.measurestr(text)/2
     gfx.y=cy+dy*z-2.6*z
@@ -172,7 +173,7 @@ function H.key(name,x,y,w,h,z,down)
     gfx.line(cx-half,cy+row,cx+half,cy+row,1)
    end
   end
-  gfx.set(.30,.72,.91,1);gfx.setfont(1,'Arial',math.max(6,math.floor(6*z+.5)))
+  gfx.set(.30,.72,.91,1);setfont(1,'Arial',math.max(6,math.floor(6*z+.5)))
   gfx.x=cx-gfx.measurestr('Monitor')/2;gfx.y=y+h;gfx.drawstr('Monitor')
   return
  end
@@ -181,7 +182,7 @@ function H.key(name,x,y,w,h,z,down)
   local side=math.min(w,h)
   sprite(128*(lens*2+(down and 1 or 0)),752,128,128,x+(w-side)/2,y+(h-side)/2,side,side)
   if name=='REC' then
-   gfx.set(.30,.72,.91,1);gfx.setfont(1,'Arial',math.max(6,math.floor(6*z+.5)))
+   gfx.set(.30,.72,.91,1);setfont(1,'Arial',math.max(6,math.floor(6*z+.5)))
    gfx.x=x+(w-gfx.measurestr('Record'))/2;gfx.y=y+h;gfx.drawstr('Record')
   end
   return

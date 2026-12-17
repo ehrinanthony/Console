@@ -1,4 +1,5 @@
 return function(A)
+local setfont=A.setfont or gfx.setfont
 local R=A.R
 local icon=dofile(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')..'monitor_icon.lua')
 local M={}
@@ -36,7 +37,7 @@ function M.key(label,x,y,w,h,z,state,record,isa)
   icon(x+w/2,y+h/2,math.min(w,h)*.88)
  elseif isa and (label=='S' or label=='C' or label=='Comp' or label=='Auto') then
   local size=(label=='S' or label=='C') and 12 or 9
-  gfx.setfont(1,'Segoe UI',math.max(7,math.floor(size*z+.5)),98)
+  setfont(1,'Segoe UI',math.max(7,math.floor(size*z+.5)),98)
   gfx.set(.16,.15,.13,1);gfx.x=x+(w-gfx.measurestr(label))/2;gfx.y=y+(h-size*z)/2;gfx.drawstr(label)
  else A.text(label,x,y+(h-10*z)/2,w,10*z,{23,28,30})end
 end
@@ -55,7 +56,7 @@ function M.slider(t,x,y,z)
  gfx.set(.18,.19,.17,1);gfx.line(x+7*z,y+z,x+7*z,y+35*z)
  for i=0,2 do
   local yy=y+i*12*z
-  gfx.setfont(1,'Arial',math.max(5,math.floor(5*z+.5)))
+  setfont(1,'Arial',math.max(5,math.floor(5*z+.5)))
   gfx.set(.86,.84,.78,1);gfx.x=x+11*z;gfx.y=yy+2*z;gfx.drawstr(labels[i+1])
   A.hit({key=R.GetTrackGUID(t)..'monitor'..i,kind='button',label='Monitor: '..labels[i+1],tooltip=true,
    click=function()M.set(t,i)end},x,yy,13*z,12*z)

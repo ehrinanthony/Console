@@ -42,3 +42,26 @@ for width,height in [(3840,2160),(1920,1080),(950,700),(480,330)]:
  assert(viewW>=0 and contentW>0)
  ''')
 print('PASS: mixed per-channel renderer dispatch, distinct widths/scales, pinned bank, master and selection outlines at four window sizes.')
+
+lua.execute('''
+gfx.w,gfx.h=1920,1080
+tracks={};pinned={pinned[1]};previousSelection={}
+for i=1,50 do tracks[i]={mode=i%2==0 and '80' or '4000',id=i} end
+R.IsTrackSelected=function(t)return t==selected end
+''')
+for index in (27,28,1,50):
+ lua.execute('drawn={};selected=tracks[...];focus=selected',index)
+ frame()
+ lua.execute('''
+ if selected==tracks[1] then assert(scrollX==0)
+ elseif selected==tracks[50] then assert(scrollX==contentW-viewW)
+ else assert(math.abs(drawn[selected].x+(selected.mode=="80" and 140*drawn[selected].z or 170*drawn[selected].z-2)/2-viewW/2)<.001) end
+ ''')
+lua.execute('drawn={};focus=nil;scrollX=125')
+frame()
+lua.execute('assert(scrollX==125);drawn={};trackDrag={};focus=tracks[27];selected=focus')
+frame()
+lua.execute('assert(scrollX==125);drawn={};trackDrag=nil;centerOnRelease=selected;focus=nil')
+frame()
+lua.execute('assert(math.abs(drawn[selected].x+(170*drawn[selected].z-2)/2-viewW/2)<.001)')
+print('PASS: centered selections, edge limits, manual scroll and drag stability.')

@@ -1,5 +1,5 @@
 -- @description Console
--- @version 6.47
+-- @version 6.48
 -- Dockable analog mixer; no TCP, track layout, routing, or theme preference writes.
 local R=reaper
 if R.set_action_options then R.set_action_options(1) end -- Re-running the action toggles it off without a prompt.
@@ -64,7 +64,7 @@ local lastClick,lastKey=0,''
 local project=R.EnumProjects(-1,'')
 local popup=nil
 local channels,routeDrag={},nil
-local selectionAnchor,previousSelection=nil,{}
+local selectionAnchor,previousSelection,centerOnRelease=nil,{},nil
 local controlTrack=nil
 local bulkJob=nil
 local modeJob=nil
@@ -76,13 +76,36 @@ local function clamp(x,a,b)return math.max(a,math.min(b,x))end
 local function color(c,a)gfx.set(c[1]/255,c[2]/255,c[3]/255,a or 1)end
 local function rect(x,y,w,h,c)color(c);gfx.rect(x,y,w,h,1)end
 local function line(x,y,x2,y2,c)color(c);gfx.line(x,y,x2,y2)end
+-- Reuse configured fonts across strips. Evict the least recently used
+-- size when resizing or switching between console families.
+local setfont
+do
+ local slots,current,tick={},nil,0
+ function setfont(_,face,size,flags)
+  flags=flags or 0
+  tick=tick+1
+  if current and current.face==face and current.size==size and current.flags==flags then
+   current.used=tick;return
+  end
+  local oldest=1
+  for i,font in ipairs(slots)do
+   if font.face==face and font.size==size and font.flags==flags then
+    current=font;font.used=tick;gfx.setfont(i);return
+   end
+   if font.used<slots[oldest].used then oldest=i end
+  end
+  local i=#slots<16 and #slots+1 or oldest
+  current={face=face,size=size,flags=flags,used=tick}
+  slots[i]=current;gfx.setfont(i,face,size,flags)
+ end
+end
 local function text(str,x,y,w,size,c)
- gfx.setfont(1,'Segoe UI',math.max(10,math.floor(size or 12)));color(c or colors.ink)
+ setfont(1,'Segoe UI',math.max(10,math.floor(size or 12)));color(c or colors.ink)
  str=tostring(str);local tw=gfx.measurestr(str)
  local shortened=false
  while tw>w and #str>3 do str=str:sub(1,-2);tw=gfx.measurestr(str..'…');shortened=true end
  if shortened then str=str..'…' end
- gfx.x=x+math.max(0,(w-gfx.measurestr(str))/2);gfx.y=y;gfx.drawstr(str)
+ gfx.x=x+math.max(0,(w-tw)/2);gfx.y=y;gfx.drawstr(str)
 end
 local function gradient(x,y,w,h,top,bottom)
  gfx.gradrect(x,y,w,h,top[1]/255,top[2]/255,top[3]/255,1,0,0,0,0,(bottom[1]-top[1])/255/h,(bottom[2]-top[2])/255/h,(bottom[3]-top[3])/255/h,0)
@@ -248,7 +271,7 @@ local function draw_editor()
  for _,h in ipairs(hits) do if h.key==e.key then e.x=h.x;e.y=h.y;e.w=h.w;e.h=h.h;break end end
  local h=math.max(24*zoom,math.min(e.h,32*zoom));local y=e.y+(e.h-h)/2
  rect(e.x,y,e.w,h,{18,23,26});color(e.invalid and {230,75,65} or {165,180,188});gfx.rect(e.x,y,e.w,h,0)
- gfx.setfont(1,'Segoe UI',math.max(12,math.floor(18*zoom)))
+ setfont(1,'Segoe UI',math.max(12,math.floor(18*zoom)))
  local prefix=gfx.measurestr(e.text:sub(1,e.caret));local offset=math.max(0,prefix-e.w+12*zoom)
  if e.selected then rect(e.x+3,y+3,e.w-6,h-6,{61,86,106}) end
  -- Clip using a temporary image so long track names stay inside the field.
@@ -325,7 +348,7 @@ local function button(label,x,y,w,h,on,fn,key,plug,navigation,appearance)
   tx=x+24*zoom;tw=w-28*zoom
  end
  local size=17*zoom
- gfx.setfont(1,'Segoe UI',math.max(10,math.floor(size)))
+ setfont(1,'Segoe UI',math.max(10,math.floor(size)))
  local ty=appearance and appearance.textTop and y+appearance.textTop or y+(h-gfx.texth)/2
  text(label,tx,ty,tw,size,appearance and appearance.red and {145,27,23} or {25,29,25})
  hit({key=key,kind='button',click=fn,label=label,navigation=navigation},x,y,w,h)
@@ -778,7 +801,7 @@ local function draw_strip(t,x,cw,master,outputHardware)
  local dividerY=y-5*zoom
  line(x+inset,dividerY,x+w-inset,dividerY,colors.muted)
  -- Mirror the actual LF dB text clearance below the unchanged divider.
- gfx.setfont(1,'Segoe UI',math.max(10,math.floor(10*zoom)))
+ setfont(1,'Segoe UI',math.max(10,math.floor(10*zoom)))
  local lfLabelBottom=panelTop+1100*rowScale+31*eqW/346+7*zoom+gfx.texth
  local faderTop=dividerY+math.max(0,dividerY-lfLabelBottom)
  local faderBottom=controlsY+faderTravel-extra+40*zoom
@@ -1065,7 +1088,9 @@ local function move_tracks(d,down)
   if not d.selected[t] then trackDrag=nil;return end
  end
  if not d.moved and math.abs(x-d.x)+math.abs(y-d.y)<math.max(5,6*zoom) then
-  if not down and d.group then select_track(d.track) end
+  if not down then
+   if d.group then select_track(d.track) else centerOnRelease=d.track end
+  end
   return
  end
  d.moved=true;lastKey=''
@@ -1094,6 +1119,32 @@ local function move_tracks(d,down)
     requestedTrack=d.track;selectionAnchor=d.track
    end
   end)
+ end
+end
+-- Captured controls already have a target. Apply their movement before
+-- reading display values, leaving new presses to the current hit map.
+local function update_drag()
+ local cap=gfx.mouse_cap;local down=(cap&1)==1
+ if drag and down then
+  local h=drag.item;local dx=gfx.mouse_x-drag.startX;local dy=drag.startY-gfx.mouse_y
+  -- Up and right add; down and left subtract, even when the gesture turns.
+  -- Summing the axes is continuous through diagonal movement and detents.
+  local knobMotion=dx+dy
+  local delta=h.horizontal and dx/h.travel or h.kind=='scrollX' and dx/h.travel or h.kind=='scrollY' and -dy/h.travel or h.kind=='fader' and dy/h.travel or knobMotion/((h.dragSteps and math.max(32,math.min(440,h.dragSteps*16)) or 440)*zoom)
+  -- Reversed dial artwork must not reverse the numeric drag direction.
+  if h.reverse and h.kind~='knob' then delta=-delta end
+  if (cap&8)==8 then delta=delta*.15 end
+  if math.abs(dx)+math.abs(dy)>3*zoom then drag.moved=true end
+  if (not h.resetOnClick and math.abs(dx)+math.abs(dy)>1) or drag.moved then
+   if h.kind=='fader' then drag.pendingReset=false;drag.moved=true end
+   drag.fraction=clamp((h.toFraction and h.toFraction(drag.startValue) or normalize(drag.startValue,h.lo,h.hi,h.log))+delta,0,1)
+   h.set(h.fromFraction and h.fromFraction(drag.fraction) or denormalize(drag.fraction,h.lo,h.hi,h.log))
+  end
+ elseif drag then
+  if drag.pendingReset and not drag.moved then drag.item.set(0);lastKey='';lastClick=0
+  elseif drag.moved then lastKey='';lastClick=0 end
+  if drag.item.resetOnClick and not drag.moved then drag.item.set(drag.item.default) end
+  finish_drag()
  end
 end
 local function interact()
@@ -1188,27 +1239,6 @@ local function interact()
    end
   end
  end
- if drag and down then
-  local h=drag.item;local dx=gfx.mouse_x-drag.startX;local dy=drag.startY-gfx.mouse_y
-  -- Up and right add; down and left subtract, even when the gesture turns.
-  -- Summing the axes is continuous through diagonal movement and detents.
-  local knobMotion=dx+dy
-  local delta=h.horizontal and dx/h.travel or h.kind=='scrollX' and dx/h.travel or h.kind=='scrollY' and -dy/h.travel or h.kind=='fader' and dy/h.travel or knobMotion/((h.dragSteps and math.max(32,math.min(440,h.dragSteps*16)) or 440)*zoom)
-  -- Reversed dial artwork must not reverse the numeric drag direction.
-  if h.reverse and h.kind~='knob' then delta=-delta end
-  if (cap&8)==8 then delta=delta*.15 end
-  if math.abs(dx)+math.abs(dy)>3*zoom then drag.moved=true end
-  if (not h.resetOnClick and math.abs(dx)+math.abs(dy)>1) or drag.moved then
-   if h.kind=='fader' then drag.pendingReset=false;drag.moved=true end
-   drag.fraction=clamp((h.toFraction and h.toFraction(drag.startValue) or normalize(drag.startValue,h.lo,h.hi,h.log))+delta,0,1)
-   h.set(h.fromFraction and h.fromFraction(drag.fraction) or denormalize(drag.fraction,h.lo,h.hi,h.log))
-  end
- elseif drag then
-  if drag.pendingReset and not drag.moved then drag.item.set(0);lastKey='';lastClick=0
-  elseif drag.moved then lastKey='';lastClick=0 end
-  if drag.item.resetOnClick and not drag.moved then drag.item.set(drag.item.default) end
-  finish_drag()
- end
  if (cap&2)==2 and (previousCap&2)==0 then
   if hover and hover.soloTrack and not popup and not modeJob and not bulkJob then
    local t=hover.soloTrack
@@ -1252,7 +1282,7 @@ local render80=dofile(dir..'ui80.lua')({R=R,E=E,utility_icon=utility_icon,text=t
  change=function(t,key,value)single('Set '..key,function()E.control_gesture(t,key)(value)end)end,
  close=function()finish_drag();cancel_mode();cancel_bulk();R.SetExtState(section,'close','1',false)end,
  sends=function(t)popup={track=t,guid=R.GetTrackGUID(t),page=0,x=gfx.mouse_x,y=gfx.mouse_y}end})
-local classics=dofile(dir..'classic_ui.lua')({R=R,E=E,utility_icon=utility_icon,held=function(key)return (gfx.mouse_cap&1)~=0 and ((routeDrag and routeDrag.track and key:lower()==(R.GetTrackGUID(routeDrag.track)..'routing'):lower()) or lastKey==key)end,drag_fraction=function(key)return drag and drag.item.key==key and drag.fraction end,text=text,hit=hit,select=select_track,folder_icon=folder_icon,input_selector=input_selector,rename=edit_track_name,
+local classics=dofile(dir..'classic_ui.lua')({setfont=setfont,R=R,E=E,utility_icon=utility_icon,held=function(key)return (gfx.mouse_cap&1)~=0 and ((routeDrag and routeDrag.track and key:lower()==(R.GetTrackGUID(routeDrag.track)..'routing'):lower()) or lastKey==key)end,drag_fraction=function(key)return drag and drag.item.key==key and drag.fraction end,text=text,hit=hit,select=select_track,folder_icon=folder_icon,input_selector=input_selector,rename=edit_track_name,
  edit=start_edit,edit_volume=edit_volume,edit_pan=edit_pan,
  change=function(t,key,v)single('Set Value',function()E.control_gesture(t,key)(v)end)end,
  sends=function(t)popup={track=t,guid=R.GetTrackGUID(t),page=0,x=gfx.mouse_x,y=gfx.mouse_y}end},dir)
@@ -1260,7 +1290,7 @@ local function frame()
  if R.GetExtState(section,'close')=='1' then cancel_mode();gfx.quit();return end
  R.SetExtState(section,'heartbeat',tostring(R.time_precise()),false)
  local current=R.EnumProjects(-1,'')
- if current~=project then cancel_mode();cancel_bulk();E.meter_reset();finish_drag();project=current;scrollX=0;scrollY=0;popup=nil;editor=nil;selectionAnchor=nil;previousSelection={};nativeSelection={};requestedTrack=nil end
+ if current~=project then cancel_mode();cancel_bulk();E.meter_reset();finish_drag();project=current;centerOnRelease=nil;scrollX=0;scrollY=0;popup=nil;editor=nil;selectionAnchor=nil;previousSelection={};nativeSelection={};requestedTrack=nil end
  if bulkJob or modeJob then
   -- Keep the last channel image while loading. Polling every displayed JSFX
   -- between insertions adds expensive host synchronizations to the batch.
@@ -1285,13 +1315,14 @@ local function frame()
   if E.is_sub(t) then table.insert(pinned,1,t)else ordinary[#ordinary+1]=t end
  end
  tracks=ordinary
- E.begin_frame()
  -- Fit the entire strip every frame, including every send. Remaining height
  -- becomes fader travel; resizing never introduces a vertical scrollbar.
  local monitorDpi=math.max(1,gfx.ext_retina or 1)
  if monitorDpi~=dpi then
   finish_drag();zoomFactor=1;dpi=monitorDpi
  end
+ if drag then update_drag()end
+ E.begin_frame()
  headerH=27*dpi
  local fixedHeight=46+176/346*1190+8+40+43+27+62+45
  local available=math.max(100,gfx.h-24-headerH)
@@ -1340,16 +1371,19 @@ local function frame()
  viewW=math.max(0,masterX-bankW-2*zoom)
  -- Follow native/control-surface selections without fighting manual scrolling.
  local selectedNow,follow={},nil
+ local target=focus or centerOnRelease
+ centerOnRelease=nil
  for i,t in ipairs(tracks) do
   if R.IsTrackSelected(t) then
    local guid=R.GetTrackGUID(t);selectedNow[guid]=true
-   if t==focus or (not focus and not previousSelection[guid]) then follow=i end
+   if t==target or (not target and not previousSelection[guid]) then follow=i end
   end
  end
  previousSelection=selectedNow
- if follow then
-  local xx=positions[follow];local ww=widths[follow]
-  if xx<scrollX then scrollX=xx elseif xx+ww>scrollX+viewW then scrollX=xx+ww-viewW end
+ -- Keep the drop targets still until a name-strip click becomes a
+ -- selection or a reorder. The master and pinned bank are outside viewW.
+ if follow and not trackDrag then
+  scrollX=2*zoom+positions[follow]+(widths[follow]-viewW)/2
  end
  scrollX=clamp(scrollX,0,math.max(0,contentW-viewW));scrollY=0
  hits={};channels={};background();hitLimit=viewW
@@ -1398,7 +1432,7 @@ local function frame()
   local value=hover.value
   local label=hover.tooltip and (hover.help or hover.label) or hover.label..': '..string.format('%.2f',hover.unit=='kHz' and value/1000 or value)..(hover.unit and ' '..hover.unit or '')
   local size=math.max(12,math.floor(13*zoom))
-  gfx.setfont(1,'Segoe UI',size)
+  setfont(1,'Segoe UI',size)
   local tw=math.min(gfx.w-16,gfx.measurestr(label)+16)
   local th=gfx.texth+10
   local tx=clamp(gfx.mouse_x+12,8,math.max(8,gfx.w-tw-8))

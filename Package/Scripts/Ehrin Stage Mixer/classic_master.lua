@@ -1,5 +1,6 @@
 -- The master uses the selected channel's hardware at its original proportions.
 return function(A,layouts,draw_sprite,output,finish,tape,readout,range_face)
+local setfont=A.setfont or gfx.setfont
 local R,E=A.R,A.E
 local themes={
  ['610']={case={101,115,94},plate={32,32,29},trim={224,221,199},key={202,186,150}},
@@ -31,7 +32,7 @@ return function(mode,t,x,y,z)
    local scale=dw/65
    finish(440,row*44,260,44,x+((a or 0)+((ww or w)-dw)/2)*z,y+b*z,dw*z,11*z*scale)
   elseif isISA and ink==nil then
-   gfx.setfont(1,'Segoe UI',math.max(7,math.floor(size*z+.5)))
+   setfont(1,'Segoe UI',math.max(7,math.floor(size*z+.5)))
    local v=darkMeterText and 0 or 1;gfx.set(v,v,v,1)
    gfx.x=x+((a or 0)+(ww or w)/2)*z-gfx.measurestr(str)/2;gfx.y=y+b*z;gfx.drawstr(str)
   else

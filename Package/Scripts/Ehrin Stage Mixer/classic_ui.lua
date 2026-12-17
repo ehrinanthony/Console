@@ -1,4 +1,5 @@
 return function(A,dir)
+local setfont=A.setfont or gfx.setfont
 local R,E=A.R,A.E
 local monitor=dofile(dir..'monitor_controls.lua')(A)
 local layouts=dofile(dir..'classic/layouts.lua')
@@ -22,7 +23,7 @@ local native={Polarity={'polarity','B_PHASE'},Solo={'solo','I_SOLO'},Mute={'mute
 local volume={Level=true,['Channel level']=true,['Bus level']=true}
 local slots,nextSlot={},310
 local function readout(s,x,y,w,h,dark,bold)
- gfx.setfont(1,'Segoe UI',math.max(7,math.floor(h+.5)),bold and 98 or 0)
+ setfont(1,'Segoe UI',math.max(7,math.floor(h+.5)),bold and 98 or 0)
  local width=gfx.measurestr(s)
  if dark then gfx.set(.16,.15,.13,1)else gfx.set(.92,.92,.87,1)end
  gfx.x=x+(w-width)/2;gfx.y=y;gfx.drawstr(s)
@@ -257,8 +258,8 @@ local function tape(t,name,x,y,w,h,reserve,inset,group,joinLeft,joinRight)
  local margin=math.max(inset or 0,reserve or 0)
  x=x+margin;w=w-2*margin
  local size=math.max(8,math.floor(h*.62))
- gfx.setfont(1,'Segoe Print',size)
- while size>8 and gfx.measurestr(name)>w*.86 do size=size-1;gfx.setfont(1,'Segoe Print',size)end
+ setfont(1,'Segoe Print',size)
+ while size>8 and gfx.measurestr(name)>w*.86 do size=size-1;setfont(1,'Segoe Print',size)end
  while #name>1 and gfx.measurestr(name)>w*.86 do name=utf8.offset(name,-1) and name:sub(1,utf8.offset(name,-1)-1) or '' end
  gfx.set(.13,.12,.10,1);gfx.x=x+(w-gfx.measurestr(name))/2;gfx.y=y+(h-gfx.texth)/2;gfx.drawstr(name)
 end

@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.48 — 2026-12-17
+
+- Knob and fader drags apply before each redraw. Console reuses fonts across strips.
+- Selecting a track centers it in the scrolling area when space allows. The master and pinned strips stay fixed. Manual scrolling remains available until the next selection.
+- The audio effects are unchanged from the original 6.47 release.
+
 ## 6.47 — 2026-12-15
 
 - Select a track in Console, the native mixer or the arrange view to follow it across all three views.
