@@ -1,189 +1,188 @@
--- Independent input/filter inserts. Discovery is read-only; migration runs only
--- in a stopped mode transaction or an explicit control edit.
-return function(M,R)
-local prefix='P_EXT:EhrinStageMixer.'
-local defs={
- ['80']={name='80',input={[0]=0,[9]=1},filters={[7]=0},eqIn=8,filterIn=1},
- API={name='2448',input={[22]=0,[21]=1,[24]=2},filters={[9]=0},eqIn=20,module=0,filterIn=2},
- ['A-Range']={name='A-Range',input={[16]=0,[15]=1,[18]=2},filters={[8]=0,[9]=1,[10]=2,[11]=3,[12]=4,[13]=5},eqIn=14,filterIn=6},
- ISA={name='ISA',input={[16]=0,[15]=1,[18]=2},filters={[12]=0,[13]=1},eqIn=14}}
-local function ext(t,k,v)local _,s=R.GetSetMediaTrackInfo_String(t,prefix..k,v or '',v~=nil);return s end
-local function byguid(t,g)
- for i=0,R.TrackFX_GetCount(t)-1 do if R.TrackFX_GetFXGUID(t,i)==g then return i end end
- return -1
+-- Presets own instances, never the processor files. A manual insert has no Console tag.
+return function(M,R,dir)
+local catalog={}
+for _,d in ipairs(dofile(dir..'custom_catalog.lua'))do catalog[d.id]=d end
+local function ext(t,k,v)
+ local _,s=R.GetSetMediaTrackInfo_String(t,'P_EXT:EhrinStageMixer.'..k,v or '',v~=nil)
+ return s or ''
 end
-local function stageid(mode,kind)return defs[mode].name..(kind=='input' and '-Gain' or '-Filters')end
-function M.stage_find(t,mode,kind)
- if not defs[mode] then return -1 end
- local id=stageid(mode,kind);local g=ext(t,'stage.'..id)
- for i=0,R.TrackFX_GetCount(t)-1 do
-  local _,file=R.TrackFX_GetNamedConfigParm(t,i,'fx_ident')
-  local _,name=R.TrackFX_GetNamedConfigParm(t,i,'renamed_name')
-  if (file or ''):gsub('\\','/'):match('Ehrin Classics/([^/]+)%.jsfx$')==id and
-     ((g~='' and R.TrackFX_GetFXGUID(t,i)==g) or name=='Console / '..id)then return i end
+dofile(dir..'routing4000.lua')(M,R,ext)
+-- Input, filters, dynamics, EQ, output. Bus-only dynamics are marked with *.
+local chains={
+ Abbey={'Abbey','Abbey','Abbey','Abbey'},
+ ATB={'ATB',false,'*1176','ATB'},
+ Avalon={'737','737','737','737','737_Output'},
+ ['80']={'80','80','*2254','1073'},
+ ['610']={'610',false,'*176','610-A'},
+ API={'2448',false,'*2500','550'},
+ ['A-Range']={'A-Range','A-Range','*9146','A-Range'},
+ ISA={'ISA','ISA','*130','ISA_110'},
+}
+M.uv_specs=catalog.custom_eq_UV.params
+local slots={'gain','filters','comp','eq','gain'}
+local roles={'input','filters','comp','eq','output'}
+function M.module_chain(t,mode)
+ local models=chains[mode]
+ if mode=='API' and M.classic_bus(t) then models={'2448',false,'*2500','560'} end
+ if mode=='4000' then
+  local color=({'Brown','Black','Pink','UV'})[M.model(t)+1]
+  local filters=color=='UV' and 'Pink' or color
+  models={'Jensen',filters,M.is_bus(t) and 'G-Bus' or '4000',color}
+ end
+ local list={}
+ if not models or t==R.GetMasterTrack(0) then return list end
+ for n,name in ipairs(models)do
+  if name and (name:sub(1,1)~='*' or M.classic_bus(t)) then
+   local id='custom_'..slots[n]..'_'..name:gsub('^%*','')
+   assert(catalog[id],id)
+   list[#list+1]=roles[n];list[roles[n]]=id
+  end
+ end
+ if mode=='4000' and not M.is_bus(t) then M.ssl_order(t,list)
+ elseif (mode=='4000' or mode=='Avalon') and ext(t,mode..'_pre')=='1' then
+  list[3],list[4]=list[4],list[3]
+ end
+ return list
+end
+local function owner(t,i)
+ local _,path=R.TrackFX_GetNamedConfigParm(t,i,'fx_ident')
+ local id=(path or ''):gsub('\\','/'):match('Ehrin/(custom_[^/]+)%.jsfx$')
+ if not catalog[id] then return end
+ local _,tag=R.TrackFX_GetNamedConfigParm(t,i,'renamed_name')
+ local mode,role=(tag or ''):match('^Console / ([^/]+) / (%w+) / ')
+ if chains[mode] or mode=='4000' then return mode,role,id end
+end
+function M.fx_family(t,i)
+ local mode=owner(t,i)
+ if mode then return mode end
+ if M.custom_instance(t,i) then return 'Drums' end
+end
+function M.stage_find(t,mode,role,row)
+ -- During drawing, walk the chain only as far as needed and reuse earlier
+ -- matches for the other controls. Edits never receive a display row.
+ if row then
+  local scan=row.stages
+  if not scan or scan.mode~=mode then
+   scan={mode=mode,plan=M.module_chain(t,mode),next=0,count=R.TrackFX_GetCount(t),found={}}
+   row.stages=scan
+  end
+  if not scan.plan[role] then return -1 end
+  while not scan.found[role] and scan.next<scan.count do
+   local i=scan.next
+   scan.next=i+1
+   local m,r,id=owner(t,i)
+   if m==mode and scan.plan[r]==id and not scan.found[r] then scan.found[r]=i end
+  end
+  return scan.found[role] or -1
+ end
+ local id=M.module_chain(t,mode)[role]
+ if id then
+  for i=0,R.TrackFX_GetCount(t)-1 do
+   local m,r,key=owner(t,i)
+   if m==mode and role==r and id==key then return i end
+  end
  end
  return -1
 end
-local owner=M.classic_owner
-function M.classic_owner(t,i,id,name)
- for mode in pairs(defs)do
-  if i==M.stage_find(t,mode,'input') or i==M.stage_find(t,mode,'filters') then return mode end
- end
- return owner(t,i,id,name)
-end
-local function location(t,fx,label)
- for p=0,R.TrackFX_GetNumParams(t,fx)-1 do
-  local _,name=R.TrackFX_GetParamName(t,fx,p)
-  if name and name:find(label,1,true)then return p end
- end
- error('Reinstall Console: Missing '..label)
-end
--- Copy existing automation to its new active parameter, with a distinct envelope
--- GUID. The old envelope remains attached to its now-inactive legacy parameter.
-function M.copy_stage_envelope(t,source,p,dest,q)
- if not R.GetFXEnvelope then return end
- local e=R.GetFXEnvelope(t,source,p,false);if not e then return end
- local ok,chunk=R.GetEnvelopeStateChunk(e,'',false);assert(ok,'Could Not Read Automation')
- local target=R.GetFXEnvelope(t,dest,q,true);assert(target,'Could Not Create Automation')
- local valid,existing=R.GetEnvelopeStateChunk(target,'',false);assert(valid)
- local first=existing:match('^[^\r\n]+')
- chunk=chunk:gsub('^[^\r\n]+',first,1)
- local g=existing:match('EGUID ([^\r\n]+)')
- if g then chunk=chunk:gsub('EGUID [^\r\n]+','EGUID '..g)end
- assert(R.SetEnvelopeStateChunk(target,chunk,false),'Could Not Copy Automation')
-end
-local function add(t,mode,kind,index)
- local f=M.stage_find(t,mode,kind);if f>=0 then return f,false end
- local id=stageid(mode,kind)
- f=R.TrackFX_AddByName(t,'JS: Ehrin Classics/'..id..'.jsfx',false,-1000-index)
- assert(f>=0,'Missing Console Effect: '..id)
- R.TrackFX_SetNamedConfigParm(t,f,'renamed_name','Console / '..id)
- ext(t,'stage.'..id,R.TrackFX_GetFXGUID(t,f))
- M.end_frame();return f,true
+function M.classic_allowed(t,mode,i)
+ local m,r,key=owner(t,i)
+ return m==mode and M.module_chain(t,mode)[r]==key
 end
 function M.stages_ready(t,mode)
- if not defs[mode] then return true end
- local eq=mode=='80' and M.find80(t) or M.classic_find(t,M.classics[mode][1])
- if eq<0 or M.stage_find(t,mode,'input')<0 or M.stage_find(t,mode,'filters')<0 then return false end
- return R.TrackFX_GetParam(t,eq,location(t,eq,'Input Stage Location'))>.5 and
-        R.TrackFX_GetParam(t,eq,location(t,eq,'Filter Stage Location'))>.5
-end
-function M.ensure_stages(t,mode,eq,newSource)
- local d=defs[mode];if not d or eq<0 then return end
- local eqGuid=R.TrackFX_GetFXGUID(t,eq)
- local enabled=R.TrackFX_GetEnabled(t,eq)
- local remembered=ext(t,'mode_bypass_'..eqGuid)
- if M.track_mode(t)~=mode and remembered~='' then enabled=remembered=='1'end
- if newSource then enabled=true end
- local inputFlag=location(t,eq,'Input Stage Location')
- local filterFlag=location(t,eq,'Filter Stage Location')
- local migrate=R.TrackFX_GetParam(t,eq,inputFlag)<.5 or R.TrackFX_GetParam(t,eq,filterFlag)<.5
- local input,newInput=add(t,mode,'input',0)
- local filter,newFilter=add(t,mode,'filters',input+1)
- eq=byguid(t,eqGuid);input=M.stage_find(t,mode,'input')
- if migrate or newInput or newFilter then
-  for kind,map in pairs({input=d.input,filters=d.filters})do
-   local dest=M.stage_find(t,mode,kind)
-   if migrate or (kind=='input' and newInput) or (kind=='filters' and newFilter) then
-    for p,q in pairs(map)do
-     R.TrackFX_SetParam(t,dest,q,R.TrackFX_GetParam(t,eq,p))
-     M.copy_stage_envelope(t,eq,p,dest,q)
-    end
-   end
-  end
-  if d.filterIn then
-   R.TrackFX_SetParam(t,filter,d.filterIn,R.TrackFX_GetParam(t,eq,d.eqIn))
-   M.copy_stage_envelope(t,eq,d.eqIn,filter,d.filterIn)
-  end
-  if d.module then
-   R.TrackFX_SetParam(t,filter,1,R.TrackFX_GetParam(t,eq,0))
-   M.copy_stage_envelope(t,eq,0,filter,1)
-  end
-  R.TrackFX_SetParam(t,eq,inputFlag,1);R.TrackFX_SetParam(t,eq,filterFlag,1)
-  -- A host-bypassed inline EQ must not become audible when its stages split.
-  for kind,isNew in pairs({input=newInput,filters=newFilter})do
-   if isNew then
-    local f=M.stage_find(t,mode,kind)
-    R.TrackFX_SetEnabled(t,f,enabled)
-    ext(t,'mode_bypass_'..R.TrackFX_GetFXGUID(t,f),enabled and '1' or '0')
-   end
-  end
-  -- Only the initial split changes bus ordering. Subsequent manual moves persist.
-  if mode~='80' and M.classic_bus(t) then
-   local comp=M.classic_find(t,M.classics[mode][2])
-   if comp>=0 and R.TrackFX_CopyToTrack then
-    R.TrackFX_CopyToTrack(t,comp,t,M.stage_find(t,mode,'filters')+1,true)
-   end
-  end
+ -- Restage older UV strips once, even if a bypassed Pink bank already exists.
+ if mode=='4000' and M.model(t)==3 and ext(t,'4000_uv_filters')~='' then return false end
+ for _,role in ipairs(M.module_chain(t,mode))do
+  if M.stage_find(t,mode,role)<0 then return false end
  end
+ return true
+end
+function M.stage_modules(t,mode)
  M.end_frame()
-end
-local stage=M.classic_stage
-function M.classic_stage(t,mode)
- local newSource=M.classic_find(t,M.classics[mode][1])<0
- stage(t,mode)
- if defs[mode]then M.ensure_stages(t,mode,M.classic_find(t,M.classics[mode][1]),newSource)end
-end
-function M.classic_read(t,mode,unit,p)
- local d=unit==1 and defs[mode]
- if d then
-  local kind=d.input[p]~=nil and 'input' or d.filters[p]~=nil and 'filters'
-  if kind then local f=M.stage_find(t,mode,kind);if f>=0 then return R.TrackFX_GetParam(t,f,d[kind][p])end end
+ local plan=M.module_chain(t,mode)
+ -- Insert backwards so adding a bus compressor also works on a complete input strip.
+ local nextIndex=R.TrackFX_GetCount(t)
+ for n=#plan,1,-1 do
+  local role=plan[n]
+  local id=plan[role]
+  local f=M.stage_find(t,mode,role)
+  if f<0 then
+   f=R.TrackFX_AddByName(t,'JS: Ehrin/'..id..'.jsfx',false,-1000-nextIndex)
+   assert(f>=0,'Cannot Load '..id)
+   R.TrackFX_SetNamedConfigParm(t,f,'renamed_name','Console / '..mode..' / '..role..' / '..catalog[id].name)
+   assert(M.stage_find(t,mode,role)==f,'Cannot Identify '..id)
+   if mode=='Abbey' and role=='comp' or mode=='ATB' and role=='comp' or mode=='4000' and (role=='input' or id=='custom_comp_4000') then
+    R.TrackFX_SetEnabled(t,f,false)
+   end
+   if mode=='ATB' and M.atb_switch_defaults[role] then
+    -- Only initialize a new ATB stage. Recalled stages and Custom share the
+    -- same JSFX files but must retain their own settings.
+    for p,v in pairs(M.atb_switch_defaults[role])do R.TrackFX_SetParam(t,f,p,v)end
+   end
+   if mode=='Avalon' and role=='filters' then R.TrackFX_SetParam(t,f,5,0)end
+  elseif f>=nextIndex then
+   R.TrackFX_CopyToTrack(t,f,t,nextIndex,true)
+   f=nextIndex
+  end
+  nextIndex=f
  end
- local f=M.classic_find(t,M.classics[mode][unit])
- return f>=0 and R.TrackFX_GetParam(t,f,p) or M.classic_spec(mode,unit,p).default
+ if mode=='4000' and M.model(t)==3 and ext(t,'4000_uv_filters')~='' then
+  ext(t,'4000_uv_filters','')
+ end
+ if mode=='4000' and not M.is_bus(t) then M.ssl_place(t)end
 end
-local write=M.classic_write
-function M.classic_write(t,mode,unit,p,v)
- if M.track_mode(t)~=mode then return end
- local d=unit==1 and defs[mode]
- if not d then return write(t,mode,unit,p,v)end
- M.classic_stage(t,mode)
- local kind=d.input[p]~=nil and 'input' or d.filters[p]~=nil and 'filters'
- if kind then
-  local s=M.classic_spec(mode,unit,p);v=math.max(s.lo,math.min(s.hi,s.lo+math.floor((v-s.lo)/s.step+.5)*s.step))
-  local f=M.stage_find(t,mode,kind);R.TrackFX_SetParam(t,f,d[kind][p],v)
-  R.TrackFX_EndParamEdit(t,f,d[kind][p])
- else
-  write(t,mode,unit,p,v)
-  if d.module and p==0 then R.TrackFX_SetParam(t,M.stage_find(t,mode,'filters'),1,v)end
+function M.route4000(t)
+ if t==R.GetMasterTrack(0) then return end
+ local filter=M.stage_find(t,'4000','filters')
+ if M.is_bus(t) then
+  if filter>=0 and R.TrackFX_GetParam(t,filter,5)~=0 then R.TrackFX_SetParam(t,filter,5,0)end
+  return
+ end
+ local comp=M.stage_find(t,'4000','comp')
+ if filter<0 or comp<0 then return end
+ M.ssl_route(t)
+ local pair=0
+ if ext(t,'4000_sc')=='1' and R.TrackFX_GetEnabled(t,comp) and R.TrackFX_GetEnabled(t,filter) then
+  local width=math.max(2,R.GetMediaTrackInfo_Value(t,'I_NCHAN'))
+  pair=tonumber(ext(t,'4000_pair')) or width
+  if width<pair+2 then
+   pair=width
+   if pair>126 or not R.SetMediaTrackInfo_Value(t,'I_NCHAN',pair+2) then
+    ext(t,'4000_sc','0')
+    R.MB('Filter SC needs an available stereo pair.','Console',0)
+    pair=0
+   end
+  end
+  if pair>0 then ext(t,'4000_pair',tostring(pair))end
+ end
+ -- With dynamics bypassed, leave the program dry and emit no detector audio.
+ local tap=pair==0 and ext(t,'4000_sc')=='1' and 1 or pair
+ for _,target in ipairs({{filter,5,tap},{comp,12,pair}})do
+  if R.TrackFX_GetParam(t,target[1],target[2])~=target[3] then R.TrackFX_SetParam(t,target[1],target[2],target[3])end
  end
 end
-local read80,write80=M.read80,M.write80
-function M.read80(t,p)
- local d=defs['80'];local kind=d.input[p]~=nil and 'input' or d.filters[p]~=nil and 'filters'
- if kind then local f=M.stage_find(t,'80',kind);if f>=0 then return R.TrackFX_GetParam(t,f,d[kind][p])end end
- return read80(t,p)
+function M.stage_sc(t,on)
+ ext(t,'4000_sc',on and '1' or '0')
+ M.stage_modules(t,'4000')
+ M.route4000(t)
 end
-function M.write80(t,p,v)
- local d=defs['80'];local kind=d.input[p]~=nil and 'input' or d.filters[p]~=nil and 'filters'
- if kind then
-  local f=M.find80(t)
-  if f<0 then write80(t,p,v);f=M.find80(t)end
-  M.ensure_stages(t,'80',f)
-  local s=M.spec80[p];v=math.max(s[1],math.min(s[2],v));if s[5]then v=math.floor(v+.5)end
-  f=M.stage_find(t,'80',kind);R.TrackFX_SetParam(t,f,d[kind][p],v);R.TrackFX_SetEnabled(t,f,true)
-  R.TrackFX_EndParamEdit(t,f,d[kind][p])
- else write80(t,p,v)end
+function M.stage_pre(t,mode,on)
+ ext(t,mode..'_pre',on and '1' or '0')
+ M.stage_modules(t,mode)
 end
--- Whole-track snapshots cover inserted stages, transferred envelopes and legacy
--- dynamics removal if a mode change fails or is cancelled.
-local step,rollback=M.mode_step,M.mode_rollback
-function M.mode_step(job)
- local t=job.tracks[job.index]
- if t and M.valid(t) and R.GetTrackStateChunk then
-  job.stageSnapshots=job.stageSnapshots or {}
-  local ok,chunk=R.GetTrackStateChunk(t,'',false);assert(ok,'Could Not Snapshot Track')
-  job.stageSnapshots[#job.stageSnapshots+1]={track=t,chunk=chunk}
- end
- if t and job.target=='4000' and not M.is_bus(t) and t~=R.GetMasterTrack(job.project) and M.channel_upgrade then M.channel_upgrade(t)end
- return step(job)
+function M.stage_read(t,mode,role,p,default)
+ local f=M.stage_find(t,mode,role)
+ if f<0 then return default or 0 end
+ return (R.TrackFX_GetParam(t,f,p))
 end
-function M.mode_rollback(job)
- rollback(job)
- for _,s in ipairs(job.stageSnapshots or {})do
-  if M.valid(s.track)then assert(R.SetTrackStateChunk(s.track,s.chunk,false),'Could Not Restore Track')end
- end
- M.end_frame()
+function M.stage_ensure(t,mode,role)
+ local f=M.stage_find(t,mode,role)
+ if f<0 then M.stage_modules(t,mode);f=M.stage_find(t,mode,role)end
+ return f
+end
+function M.stage_write(t,mode,role,p,v)
+ local f=M.stage_ensure(t,mode,role)
+ if f<0 then return end
+ R.TrackFX_SetParam(t,f,p,v)
+ R.TrackFX_EndParamEdit(t,f,p)
 end
 end

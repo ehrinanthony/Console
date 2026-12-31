@@ -1,0 +1,97 @@
+// Shared, scalable editors. ui_* variables belong to the graphics thread.
+@init
+function ink(rgb,alpha) (
+ gfx_set(((rgb>>16)&255)/255,((rgb>>8)&255)/255,(rgb&255)/255,alpha);
+);
+function box(x,y,w,h,c) (
+ ink(c,1); gfx_rect(ui_x+x*ui_z,ui_y+y*ui_z,w*ui_z,h*ui_z);
+);
+function stroke(x,y,u,v,c) (
+ ink(c,1);gfx_line(ui_x+x*ui_z,ui_y+y*ui_z,ui_x+u*ui_z,ui_y+v*ui_z,1);
+);
+function dot(x,y,r,c) (
+ ink(c,1);gfx_circle(ui_x+x*ui_z,ui_y+y*ui_z,r*ui_z,1,1);
+);
+function label(x,y,w,h,str,f,c) (
+ gfx_setfont(f);ink(c,1);gfx_x=ui_x+x*ui_z;gfx_y=ui_y+y*ui_z;
+ gfx_drawstr(str,5,gfx_x+w*ui_z,gfx_y+h*ui_z);
+);
+function inside(x,y,w,h)(ux>=x && ux<x+w && uy>=y && uy<y+h;);
+function ui_start(w,h,title,color) local(j) (
+ ce_begin();
+ ui_z=max(.01,min(gfx_w/w,gfx_h/h));ui_x=(gfx_w-ui_z*w)/2;ui_y=(gfx_h-ui_z*h)/2;
+ ux=(mouse_x-ui_x)/ui_z;uy=(mouse_y-ui_y)/ui_z;
+ ui_down=mouse_cap&1;ui_click=ui_down&&!ui_was;ui_was=ui_down;
+ !ui_down ? ui_drag=0;
+ ui_accent=color;ui_pointer=0;ui_text=0xd4d6d9;ui_dim=0x9fa4ae;ui_grid=0x343941;ui_yellow=0xffda38;
+ ui_z!=ui_last ? (
+  gfx_setfont(1,"Segoe UI",max(8,15*ui_z),98);
+  gfx_setfont(2,"Segoe UI",max(8,17*ui_z),98);
+  gfx_setfont(3,"Segoe UI",max(8,22*ui_z),98);
+  gfx_setfont(4,"Segoe UI",max(8,13*ui_z));
+  gfx_setfont(5,"Segoe UI",max(8,31*ui_z),98);
+  ui_last=ui_z;
+ );
+ gfx_set(.072,.075,.083,1);gfx_rect(0,0,gfx_w,gfx_h);
+ gfx_gradrect(ui_x,ui_y,w*ui_z,h*ui_z,.215,.22,.23,1,0,0,0,0,-.11/(h*ui_z),-.11/(h*ui_z),-.11/(h*ui_z),0);
+ box(0,0,w,40,0x1a1b1e);box(0,39,w,1,color);
+ label(12,0,84,39,"CONSOLE",1,color);
+ label(110,0,w-220,39,title,3,0xeeeeef);
+);
+function put(n,v) (
+ slider(n)!=v ? (
+  slider(n)=v;slider_automate(slider(n));ui_dirty=1;
+ );
+);
+function key(x,y,w,h,str,lit) local(over) (
+ over=inside(x,y,w,h);
+ box(x,y,w,h,0x0c0c0e);
+ gfx_gradrect(ui_x+(x+2)*ui_z,ui_y+(y+2)*ui_z,(w-4)*ui_z,(h-4)*ui_z,.235,.235,.24,1,0,0,0,0,-.15/(h*ui_z),-.15/(h*ui_z),-.15/(h*ui_z),0);
+ box(x+2,y+2,w-4,1,over ? ui_accent : 0x656567);
+ label(x,y,w,h,str,2,lit ? ui_yellow : ui_text);
+ over&&ui_click;
+);
+function ui_cap(x,y,r,f) local(a,j,u,v,dx,dy,x1,x2,y1,y2,rr) (
+ j=0;loop(11,
+  a=(j/10-.5)*1.5*$pi;
+  dot(x+(r+6)*sin(a),y-(r+6)*cos(a),1.3,0xc1c4c8);j+=1;
+ );
+ a=(f-.5)*1.5*$pi;dot(x,y,r,0x555354);dot(x,y,.97*r,0x101113);
+ j=0;loop(40,
+  u=a+j*$pi/20;stroke(x+.81*r*sin(u),y-.81*r*cos(u),x+.92*r*sin(u),y-.92*r*cos(u),0x474445);j+=1;
+ );
+ dot(x,y,r*.81,0xb8bbbf);
+ j=0;loop(32,
+  u=j/31; v=(.59+.55*u)/255;
+  gfx_set(((ui_accent>>16)&255)*v,((ui_accent>>8)&255)*v,(ui_accent&255)*v,1);
+  gfx_circle(ui_x+x*ui_z,ui_y+(y-.51*r*u)*ui_z,r*(.79-.51*u)*ui_z,1,1); j+=1;
+ );
+ rr=r*ui_z;dx=.045*rr*cos(a);dy=.045*rr*sin(a);
+ x1=ui_x+x*ui_z+.17*rr*sin(a);x2=ui_x+x*ui_z+.76*rr*sin(a);
+ y1=ui_y+y*ui_z-.17*rr*cos(a);y2=ui_y+y*ui_z-.76*rr*cos(a);
+ ink(ui_pointer,1);gfx_triangle(x1+dx,y1+dy,x1-dx,y1-dy,x2-dx,y2-dy,x2+dx,y2+dy);
+);
+function dial(n,x,y,r,title,fmt,lo,hi,step,logarithmic,def) local(v,f,over,delta,sz) (
+ v=slider(n); f=logarithmic ? log(v/lo)/log(hi/lo) : (v-lo)/(hi-lo);
+ ce_field(n,n,ui_x+(x-52)*ui_z,ui_y+(y+r+7)*ui_z,104*ui_z,24*ui_z,lo,hi,step,1,0);
+ over=inside(x-r-5,y-r-7,2*r+10,2*r+14);
+ over && ui_click ? (
+  ui_drag=n;ui_origin=uy-ux;ui_fraction=f;
+  ce_double(-n) ? (put(n,def);ce_written=n;ui_drag=0;f=logarithmic ? log(def/lo)/log(hi/lo) : (def-lo)/(hi-lo););
+ );
+ ui_drag==n || (over && mouse_wheel) ? (
+  delta=ui_drag==n ? (ui_origin+ux-uy)/215 : mouse_wheel/3600;
+  delta!=0 ? ce_last=0;
+  f=max(0,min(1,(ui_drag==n ? ui_fraction : f)+delta*(mouse_cap&8 ? .1 : 1)));
+  v=logarithmic ? lo*(hi/lo)^f : lo+f*(hi-lo);
+  put(n,max(lo,min(hi,lo+step*floor((v-lo)/step+.5))));
+ );
+ ui_cap(x,y,r,f);
+ label(x-60,y-r-32,120,22,title,2,ui_text);
+ sprintf(#ui_number,fmt,slider(n));
+ label(x-60,y+r+7,120,24,#ui_number,2,over ? ui_accent : 0xf4f3ef);
+);
+function bar(x,y,w,h,f,c) local(j,s) (
+ j=0;s=w/40;loop(40,box(x+j*s,y,s-1,h,j<floor(f*40+.5) ? c : 0x383a3e);j+=1;);
+);
+function ui_end()(ce_end();mouse_wheel=0;);

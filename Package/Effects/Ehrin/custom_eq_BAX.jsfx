@@ -1,0 +1,331 @@
+desc:Console EQ - BAX
+tags: EQ
+options:maxmem=8192
+slider1:0<0,7,1{Out,12,18,24,30,36,43,54}>-Low Cut (Hz)
+slider2:3<0,7,1{74,84,98,116,131,166,230,361}>-Low Shelf (Hz)
+slider3:0<-5,5,0.5>-Low Level (dB)
+slider4:0<-5,5,0.5>-High Level (dB)
+slider5:2<0,7,1{18k,7.1k,4.8k,3.4k,2.5k,2.1k,1.8k,1.6k}>-High Shelf (Hz)
+slider6:0<0,7,1{Out,70k,28k,18k,12.6k,11.1k,9k,7.5k}>-High Cut (Hz)
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+options:want_all_kb
+import console_entry.jsfx-inc
+filename:0,custom_eq_BAX.png
+@init
+db=log(10)/20;
+ramp=max(1,floor(srate*0.005));
+// Each section holds coefficients, per-sample increments and L/R delay lines.
+function setup(b,c0,c1,c2,d1,d2) (
+ b[5]=(c0-b[0])/steps; b[6]=(c1-b[1])/steps; b[7]=(c2-b[2])/steps;
+ b[8]=(d1-b[3])/steps; b[9]=(d2-b[4])/steps;
+);
+function stepcoef(b) (
+ b[0]+=b[5]; b[1]+=b[6]; b[2]+=b[7]; b[3]+=b[8]; b[4]+=b[9];
+);
+
+// Match analog shelf magnitude at DC and Nyquist, preserving low-frequency slope.
+// Factor the resulting power polynomials into minimum-phase numerator/denominator.
+function shelf(b,f,g,high) local(a,p,z,t,m,u,v) (
+ a=exp(db*g/2);
+ t=high ? 1 : a*a;
+ p=2*$pi*f/srate*(high ? a : 1/a);
+ z=2*$pi*f/srate*(high ? 1/a : a);
+ m=sqrt((1+($pi/z)^2)/(1+($pi/p)^2));
+ u=sqrt(max(0,4/($pi*$pi)+4/(p*p)));
+ v=m*u;
+ setup(b,t*(1+v)/(1+u),t*(1-v)/(1+u),0,(1-u)/(1+u),0);
+);
+
+function cut(b,f,hp) local(k,h,c,w,r,d,e,a,m,u,v,j) (
+ f<=0 ? setup(b,1,0,0,0,0) : hp ? (
+ k=tan($pi*min(0.47,f/srate));
+ h=1/(1+sqrt(2)*k+k*k);
+ setup(b,h,-2*h,h,2*(k*k-1)*h,(1-sqrt(2)*k+k*k)*h);
+ ) : (
+ // Pole matching avoids collapsing the 28 and 70 kHz stops at 44.1 kHz.
+ // Factor a numerator matching analog power at DC, Fs/4 and Nyquist.
+ w=2*$pi*f/srate;
+ r=exp(-w/sqrt(2));
+ d=-2*r*cos(w/sqrt(2)); e=r*r;
+ a=1+d+e;
+ c=(1-d+e)/sqrt(1+($pi/w)^4);
+ m=((1-e)^2+d*d)/(1+(0.5*$pi/w)^4);
+ u=(a+c)/2; v=(a-c)/2; j=sqrt(max(0,m-v*v));
+ setup(b,(u+j)/2,v,(u-j)/2,d,e);
+ );
+);
+
+@slider
+steps=ready ? ramp : 1; ready=1;
+
+cut(0,slider1<1 ? 0 : slider1<2 ? 12 : slider1<3 ? 18 : slider1<4 ? 24 : slider1<5 ? 30 : slider1<6 ? 36 : slider1<7 ? 43 : 54,1);
+shelf(20,slider2<1 ? 163 : slider2<2 ? 186 : slider2<3 ? 216 : slider2<4 ? 255 : slider2<5 ? 290 : slider2<6 ? 365 : slider2<7 ? 506 : 794,slider3*1.22,0);
+shelf(40,slider5<1 ? 18000 : slider5<2 ? 7100 : slider5<3 ? 4800 : slider5<4 ? 3400 : slider5<5 ? 2500 : slider5<6 ? 2100 : slider5<7 ? 1800 : 1600,slider4*1.16,1);
+cut(60,slider6<1 ? 0 : slider6<2 ? 70000 : slider6<3 ? 28000 : slider6<4 ? 18000 : slider6<5 ? 12600 : slider6<6 ? 11100 : slider6<7 ? 9000 : 7500,0);
+@sample
+steps>0 ? (
+ stepcoef(0); section0_c0=0[0]; section0_c1=0[1]; section0_c2=0[2]; section0_c3=0[3]; section0_c4=0[4];
+ stepcoef(20); section1_c0=20[0]; section1_c1=20[1]; section1_c2=20[2]; section1_c3=20[3]; section1_c4=20[4];
+ stepcoef(40); section2_c0=40[0]; section2_c1=40[1]; section2_c2=40[2]; section2_c3=40[3]; section2_c4=40[4];
+ stepcoef(60); section3_c0=60[0]; section3_c1=60[1]; section3_c2=60[2]; section3_c3=60[3]; section3_c4=60[4];
+ steps-=1;
+);
+y=spl0*section0_c0+section0_l1*section0_c1+section0_l2*section0_c2-section0_l3*section0_c3-section0_l4*section0_c4;
+section0_l2=section0_l1; section0_l1=spl0; section0_l4=section0_l3; section0_l3=y; spl0=y;
+y=spl1*section0_c0+section0_r1*section0_c1+section0_r2*section0_c2-section0_r3*section0_c3-section0_r4*section0_c4;
+section0_r2=section0_r1; section0_r1=spl1; section0_r4=section0_r3; section0_r3=y; spl1=y;
+y=spl0*section1_c0+section1_l1*section1_c1+section1_l2*section1_c2-section1_l3*section1_c3-section1_l4*section1_c4;
+section1_l2=section1_l1; section1_l1=spl0; section1_l4=section1_l3; section1_l3=y; spl0=y;
+y=spl1*section1_c0+section1_r1*section1_c1+section1_r2*section1_c2-section1_r3*section1_c3-section1_r4*section1_c4;
+section1_r2=section1_r1; section1_r1=spl1; section1_r4=section1_r3; section1_r3=y; spl1=y;
+y=spl0*section2_c0+section2_l1*section2_c1+section2_l2*section2_c2-section2_l3*section2_c3-section2_l4*section2_c4;
+section2_l2=section2_l1; section2_l1=spl0; section2_l4=section2_l3; section2_l3=y; spl0=y;
+y=spl1*section2_c0+section2_r1*section2_c1+section2_r2*section2_c2-section2_r3*section2_c3-section2_r4*section2_c4;
+section2_r2=section2_r1; section2_r1=spl1; section2_r4=section2_r3; section2_r3=y; spl1=y;
+y=spl0*section3_c0+section3_l1*section3_c1+section3_l2*section3_c2-section3_l3*section3_c3-section3_l4*section3_c4;
+section3_l2=section3_l1; section3_l1=spl0; section3_l4=section3_l3; section3_l3=y; spl0=y;
+y=spl1*section3_c0+section3_r1*section3_c1+section3_r2*section3_c2-section3_r3*section3_c3-section3_r4*section3_c4;
+section3_r2=section3_r1; section3_r1=spl1; section3_r4=section3_r3; section3_r3=y; spl1=y;
+@gfx 1080 235
+cp_width=1080; cp_height=210;
+// Shared panel code, in panel coordinates. No DSP buffers or audio state.
+function cp_hit(n,x,y,w,h) (
+  abs(cp_mx-x)<=w && abs(cp_my-y)<=h ? cp_hover=n;
+);
+function cp_change(n,v) (
+  slider(n)!=v ? (
+    slider(n)=v;
+    slider_automate(2^(n-1));
+  );
+);
+function cp_control(n,kind,lo,hi,step,def,x,y,r) local(amount,v,delta,finish) (
+  cp_hover==n && !cp_active && (cp_press || mouse_wheel) ? (
+    v=slider(n);
+    mouse_wheel ? (
+      v+=sign(mouse_wheel)*max(step,(hi-lo)/(cp_fine?1000:100));
+      mouse_wheel=0; finish=1;
+    ) : kind==1 ? (
+      v=v>=hi ? lo : v+step; finish=1;
+    ) : kind==4 ? (
+      v=cp_mx<x ? lo : hi; finish=1;
+    ) : kind==5 ? (
+      v=(mouse_cap&8) ? hi : 3-floor((cp_my-y+86)/43); finish=1;
+    ) : kind==6 ? (
+      v=floor((cp_mx-x+96)/24); finish=1;
+    ) : (
+      ce_double(-n) ? (
+        v=def; finish=1;
+      ) : (
+        cp_active=n; cp_raw=v;
+      );
+    );
+    cp_change(n,min(hi,max(lo,lo+floor((v-lo)/step+0.5)*step)));
+    finish ? slider_automate(2^(n-1),1);
+  );
+  cp_active==n && !cp_press ? (
+    delta=kind==2 ? cp_dx/(2*r) : kind==3 ? cp_dy/(2*r) : (cp_dy+cp_dx)*cp_scale/200;
+    delta!=0 ? (
+      ce_last=0;
+      cp_raw=min(hi,max(lo,cp_raw+delta*(hi-lo)*(cp_fine?0.15:1)));
+      cp_change(n,min(hi,max(lo,lo+floor((cp_raw-lo)/step+0.5)*step)));
+    );
+  );
+  min(1,max(0,(slider(n)-lo)/(hi-lo)));
+);
+function cp_tile(sx,sy,w,h,x,y,a) (
+  gfx_blit(0,1,a,sx,sy,w,h,cp_x+(x-w/2)*cp_scale,cp_y+(y-h/2)*cp_scale,w*cp_scale,h*cp_scale);
+);
+function cp_line(x,y,u,v) (
+  gfx_line(cp_x+x*cp_scale,cp_y+y*cp_scale,cp_x+u*cp_scale,cp_y+v*cp_scale,1);
+);
+function cp_meter(x,y,w,h,db) local(a,t) (
+  db=max(0,db);
+  t=db<3 ? db : db<7 ? 3+(db-3)/2 : db<10 ? 5+(db-7)/3 : 6+min(2,(db-10)/5);
+  a=.56-.14*t;
+  gfx_set(.13,.09,.06,1);
+  cp_line(x,y+h*.34,x+w*.77*sin(a),y+h*(.42+(74-154*cos(a))/110));
+);
+function cp_dot(x,y,r) (
+  gfx_circle(cp_x+x*cp_scale,cp_y+y*cp_scale,r*cp_scale,1,1);
+);
+function cp_bar(x,y,count,pitch,vertical,db) local(j) (
+  j=0;
+  loop(min(count,max(0,floor(db/2+.5))),
+    gfx_set(1,.3,.1,1);
+    cp_dot(x+(!vertical)*j*pitch,y+vertical*j*pitch,3.7);
+    j+=1;
+  );
+);
+function cp_fader(x,n) local(j) (
+  gfx_set(.88,.89,.88,1);
+  gfx_x=cp_x+(x-43)*cp_scale;gfx_y=cp_y+550*cp_scale;
+  gfx_setfont(2,"Arial",max(10,17*cp_scale));
+  gfx_printf(n==3 ? "%.1f dBFS" : "%.1f dB",slider(n));
+  ce_field(100+n,n,cp_x+(x-47)*cp_scale,cp_y+546*cp_scale,98*cp_scale,26*cp_scale,n==1?0:-48,n==1?48:0,.1,1,0);
+  j=0;
+  loop(min(24,max(0,floor(slider(n+3)/2+.5))),
+    gfx_set(n==1?.46:1,n==1?.89:n==2?.73:.55,n==1?.77:.44,1);
+    gfx_rect(cp_x+(x+48)*cp_scale,cp_y+(152+(n==1?23-j:j)*15.4)*cp_scale,12*cp_scale,12*cp_scale);
+    j+=1;
+  );
+);
+// Retain the panel when input, automation, and visible meters are idle.
+gfx_clear=-1;
+ce_begin();
+cp_clock=time_precise();
+ce_was || !cp_painted || cp_clock-cp_painted>=.5 || gfx_w!=cp_w || gfx_h!=cp_h ||
+ mouse_x!=cp_px || mouse_y!=cp_py || mouse_cap || mouse_wheel || cp_down || cp_active ||
+ cp_old_slider1!==slider1 ||
+ cp_old_slider2!==slider2 ||
+ cp_old_slider3!==slider3 ||
+ cp_old_slider4!==slider4 ||
+ cp_old_slider5!==slider5 ||
+ cp_old_slider6!==slider6 ? (
+ cp_w=gfx_w; cp_h=gfx_h; cp_painted=cp_clock;
+ cp_old_slider1=slider1;
+ cp_old_slider2=slider2;
+ cp_old_slider3=slider3;
+ cp_old_slider4=slider4;
+ cp_old_slider5=slider5;
+ cp_old_slider6=slider6;
+cp_scale=max(.001,min(gfx_w/cp_width,(gfx_h-25)/cp_height));
+cp_x=(gfx_w-cp_width*cp_scale)/2;
+cp_y=max(0,(gfx_h-25-cp_height*cp_scale)/2);
+cp_mx=(mouse_x-cp_x)/cp_scale;
+cp_my=(mouse_y-cp_y)/cp_scale;
+cp_dx=(mouse_x-cp_px)/cp_scale; cp_dy=(cp_py-mouse_y)/cp_scale;
+cp_px=mouse_x; cp_py=mouse_y;
+cp_hover=0; cp_press=(mouse_cap&1) && !cp_down;
+cp_down=mouse_cap&1; cp_fine=mouse_cap&8;
+!cp_down && cp_active ? (slider_automate(2^(cp_active-1),1); cp_active=0;);
+gfx_set(.075,.08,.09,1); gfx_rect(0,0,gfx_w,gfx_h);
+gfx_getimgdim(0,cp_iw,cp_ih);
+
+cp_iw>0 ? (
+gfx_blit(0,1,0,0,0,1080,210,cp_x,cp_y,1080*cp_scale,210*cp_scale);
+cp_hit(1,228,105,41,41);
+cp_hit(2,377,105,41,41);
+cp_hit(3,526,105,41,41);
+cp_hit(4,675,105,41,41);
+cp_hit(5,824,105,41,41);
+cp_hit(6,973,105,41,41);
+cp_f=cp_control(1,0,0,7,1,0,228,105,41);
+cp_tile(2,216,96,96,228,105,(cp_f-.5)*4.65);
+cp_f=cp_control(2,0,0,7,1,3,377,105,41);
+cp_tile(102,216,96,96,377,105,(cp_f-.5)*4.65);
+cp_f=cp_control(3,0,-5,5,0.5,0,526,105,41);
+cp_tile(202,216,96,96,526,105,(cp_f-.5)*4.65);
+cp_f=cp_control(4,0,-5,5,0.5,0,675,105,41);
+cp_tile(302,216,96,96,675,105,(cp_f-.5)*4.65);
+cp_f=cp_control(5,0,0,7,1,2,824,105,41);
+cp_tile(402,216,96,96,824,105,(cp_f-.5)*4.65);
+cp_f=cp_control(6,0,0,7,1,0,973,105,41);
+cp_tile(502,216,96,96,973,105,(cp_f-.5)*4.65);
+cp_hover && !ce_edit ? cp_pin=cp_hover; cp_read=cp_active?cp_active:cp_pin; gfx_setfont(1,"Arial",14);gfx_set(.89,.9,.9,1);gfx_x=10;gfx_y=gfx_h-20;
+!cp_read ? gfx_drawstr("Shift: Fine    /    Double-Click Knob Or Fader To Reset, Value To Edit");
+cp_read==1 ? (
+gfx_drawstr("Low Cut (Hz)    ");
+slider1==0.0 ? gfx_drawstr("Out");
+slider1==1.0 ? gfx_drawstr("12");
+slider1==2.0 ? gfx_drawstr("18");
+slider1==3.0 ? gfx_drawstr("24");
+slider1==4.0 ? gfx_drawstr("30");
+slider1==5.0 ? gfx_drawstr("36");
+slider1==6.0 ? gfx_drawstr("43");
+slider1==7.0 ? gfx_drawstr("54");
+ce_found=0;
+ce_option(1,0.0,"Out");
+ce_option(1,1.0,"12");
+ce_option(1,2.0,"18");
+ce_option(1,3.0,"24");
+ce_option(1,4.0,"30");
+ce_option(1,5.0,"36");
+ce_option(1,6.0,"43");
+ce_option(1,7.0,"54");
+ce_field(1,1,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,7,1,1,1);
+);
+cp_read==2 ? (
+gfx_drawstr("Low Shelf (Hz)    ");
+slider2==0.0 ? gfx_drawstr("74");
+slider2==1.0 ? gfx_drawstr("84");
+slider2==2.0 ? gfx_drawstr("98");
+slider2==3.0 ? gfx_drawstr("116");
+slider2==4.0 ? gfx_drawstr("131");
+slider2==5.0 ? gfx_drawstr("166");
+slider2==6.0 ? gfx_drawstr("230");
+slider2==7.0 ? gfx_drawstr("361");
+ce_found=0;
+ce_option(2,0.0,"74");
+ce_option(2,1.0,"84");
+ce_option(2,2.0,"98");
+ce_option(2,3.0,"116");
+ce_option(2,4.0,"131");
+ce_option(2,5.0,"166");
+ce_option(2,6.0,"230");
+ce_option(2,7.0,"361");
+ce_field(2,2,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,7,1,1,1);
+);
+cp_read==3 ? (
+gfx_printf("Low Level (dB)    %.2f",slider3);
+ce_field(3,3,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-5,5,0.5,1,0);
+);
+cp_read==4 ? (
+gfx_printf("High Level (dB)    %.2f",slider4);
+ce_field(4,4,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-5,5,0.5,1,0);
+);
+cp_read==5 ? (
+gfx_drawstr("High Shelf (Hz)    ");
+slider5==0.0 ? gfx_drawstr("18k");
+slider5==1.0 ? gfx_drawstr("7.1k");
+slider5==2.0 ? gfx_drawstr("4.8k");
+slider5==3.0 ? gfx_drawstr("3.4k");
+slider5==4.0 ? gfx_drawstr("2.5k");
+slider5==5.0 ? gfx_drawstr("2.1k");
+slider5==6.0 ? gfx_drawstr("1.8k");
+slider5==7.0 ? gfx_drawstr("1.6k");
+ce_found=0;
+ce_option(5,0.0,"18k");
+ce_option(5,1.0,"7.1k");
+ce_option(5,2.0,"4.8k");
+ce_option(5,3.0,"3.4k");
+ce_option(5,4.0,"2.5k");
+ce_option(5,5.0,"2.1k");
+ce_option(5,6.0,"1.8k");
+ce_option(5,7.0,"1.6k");
+ce_field(5,5,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,7,1,1,1);
+);
+cp_read==6 ? (
+gfx_drawstr("High Cut (Hz)    ");
+slider6==0.0 ? gfx_drawstr("Out");
+slider6==1.0 ? gfx_drawstr("70k");
+slider6==2.0 ? gfx_drawstr("28k");
+slider6==3.0 ? gfx_drawstr("18k");
+slider6==4.0 ? gfx_drawstr("12.6k");
+slider6==5.0 ? gfx_drawstr("11.1k");
+slider6==6.0 ? gfx_drawstr("9k");
+slider6==7.0 ? gfx_drawstr("7.5k");
+ce_found=0;
+ce_option(6,0.0,"Out");
+ce_option(6,1.0,"70k");
+ce_option(6,2.0,"28k");
+ce_option(6,3.0,"18k");
+ce_option(6,4.0,"12.6k");
+ce_option(6,5.0,"11.1k");
+ce_option(6,6.0,"9k");
+ce_option(6,7.0,"7.5k");
+ce_field(6,6,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,7,1,1,1);
+);
+ce_end();
+) : (gfx_set(1,.7,.4,1);gfx_x=10;gfx_y=10;gfx_drawstr("Panel Missing - Reinstall Console");
+!cp_fallback ? slider_show(slider1,1);
+!cp_fallback ? slider_show(slider2,1);
+!cp_fallback ? slider_show(slider3,1);
+!cp_fallback ? slider_show(slider4,1);
+!cp_fallback ? slider_show(slider5,1);
+!cp_fallback ? slider_show(slider6,1);
+cp_fallback=1;);
+);

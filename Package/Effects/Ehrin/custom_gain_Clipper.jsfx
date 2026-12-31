@@ -1,0 +1,39 @@
+desc:Console Preamp - Clipper
+slider1:0<0,24,0.1>-Drive (dB)
+slider2:-1<-24,0,0.1>-Ceiling (dB)
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+wave=64; wavefall=exp(-1/(srate*.4));
+// Shadow Channel drum bus hard clip. No lookahead or automatic makeup.
+@slider
+drive=10^(slider1/20); ceiling=10^(slider2/20);
+@block
+ui_dirty ? (drive=10^(slider1/20);ceiling=10^(slider2/20);ui_dirty=0;);
+@sample
+instant=drive*max(abs(spl0),abs(spl1));
+crest=max(instant,wavefall*crest);wavepeak=max(wavepeak,instant);
+wc+=1;wc>=srate/568 ? (wave[wp]=wavepeak;wp=(wp+1)%568;wc=wavepeak=0;);
+spl0=max(-ceiling,min(ceiling,spl0*drive));
+spl1=max(-ceiling,min(ceiling,spl1*drive));
+@gfx 620 410
+ui_start(620,410,"Clipper",0xc0ca55);
+box(18,56,584,157,0x14171b);
+jv=0;loop(9,stroke(26+71*jv,62,26+71*jv,207,ui_grid);jv+=1;);
+stroke(26,134,594,134,ui_grid);
+jv=0;loop(568,
+ av=wave[(wp+jv)%568];yy=min(72,av*68);
+ stroke(26+jv,134-yy,26+jv,134+yy,0x697078);
+ yy=min(yy,68*ceiling);
+ stroke(26+jv,134-yy,26+jv,134+yy,ui_accent);jv+=1;
+);
+ui_click && inside(18,56,584,157) ? ui_drag=102;
+ui_drag==102 ? put(2,min(0,max(-24,floor(200*log10(max(.001,abs(uy-134)/68))+.5)/10)));
+stroke(26,134-68*ceiling,594,134-68*ceiling,0xff7763);
+stroke(26,134+68*ceiling,594,134+68*ceiling,0xff7763);
+sprintf(#shaved,"Peak Reduction    %.1f dB",max(0,20*log10(max(.000001,crest)/ceiling)));
+label(80,219,460,26,#shaved,2,ui_accent);
+dial(1,181,321,46,"Drive","%+.1f dB",0,24,.1,0,0);
+dial(2,439,321,46,"Ceiling","%.1f dB",-24,0,.1,0,-1);
+ui_end();

@@ -1,0 +1,81 @@
+desc:Console - Silky
+tags:saturation stereo
+// Independent parallel saturation stages for the Custom Sub-Master.
+// Red emphasizes upper mids and highs, Blue emphasizes lows and lower mids.
+options:maxmem=65536
+slider1:0<0,100,0.1>High Texture (%)
+slider2:0<0,100,0.1>Low Texture (%)
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+pdc_delay=24;
+pdc_bot_ch=0;
+pdc_top_ch=2;
+ext_tail_size=ceil(srate*0.4);
+slew=1-exp(-1/(0.008*srate));
+dc_k=1-exp(-2*$pi*7/srate);
+split_k=tan($pi*850/(2*srate));
+split_k/=1+split_k;
+// Odd phase of a 47-tap Blackman-windowed half-band filter.
+// The other phase is just the delayed sample.
+i=0; total=0;
+loop(24,
+  t=i-11.5;
+  0[i]=sin($pi*t)/($pi*t)*(0.42+0.5*cos($pi*t/11.5)+0.08*cos(2*$pi*t/11.5)); total+=0[i];
+  i+=1;
+);
+i=0;
+loop(24, 0[i]/=total; i+=1;);
+pos=0;
+// Preserve summation order and all 24 taps without a loop per phase.
+function phase(p) (
+  0[0]*(p[0]+p[23])
+  +1[0]*(p[1]+p[22])
+  +2[0]*(p[2]+p[21])
+  +3[0]*(p[3]+p[20])
+  +4[0]*(p[4]+p[19])
+  +5[0]*(p[5]+p[18])
+  +6[0]*(p[6]+p[17])
+  +7[0]*(p[7]+p[16])
+  +8[0]*(p[8]+p[15])
+  +9[0]*(p[9]+p[14])
+  +10[0]*(p[10]+p[13])
+  +11[0]*(p[11]+p[12]);
+);
+function saturate(u) local(q) (
+  q=u*u*5.76;
+  // Sum only the nonlinear residual with the time-aligned dry signal.
+  0.63*(u*(1/sqrt(1+q)-1)+0.085*q/(1+q));
+);
+function color(x) instance(state) local(v,low) (
+  v=(x-state)*split_k;
+  low=v+state;
+  state=low+v;
+  red*saturate(x-0.8*low)+blue*saturate(0.2*x+0.8*low);
+);
+function process(x,base) instance(dc) local(a,b,c,r,dry) (
+  // Mirrored 32-sample rings for the input and both output phases.
+  a=base+pos; b=a+64; c=b+64;
+  a[0]=a[32]=x;
+  b[0]=b[32]=this.color(a[12]);
+  c[0]=c[32]=this.color(phase(a));
+  r=0.5*(b[12]+phase(c+1));
+  dc+=dc_k*(r-dc);
+  dry=a[24];
+  dry+(r-dc);
+);
+
+@slider
+red_target=slider1*0.01;
+blue_target=slider2*0.01;
+!ready ? (red=red_target; blue=blue_target; ready=1;);
+
+@sample
+red+=(red_target-red)*slew;
+blue+=(blue_target-blue)*slew;
+spl0=L.process(spl0,128);
+spl1=R.process(spl1,384);
+pos=(pos-1)&31;

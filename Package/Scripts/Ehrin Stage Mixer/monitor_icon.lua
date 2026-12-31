@@ -24,7 +24,7 @@ end
 local cached={}
 return function(cx,cy,size,ink)
  ink=ink or {35,40,38}
- local slot=ink[1]>128 and 781 or 780
+ local slot=ink.cacheBase and ink.cacheBase+6 or (ink[1]>128 and 781 or 780)
  local key=table.concat(ink,',')
  if cached[slot]~=key or gfx.getimgdim(slot)~=96 then
   local dest=gfx.dest
@@ -33,5 +33,7 @@ return function(cx,cy,size,ink)
   gfx.dest=dest;cached[slot]=key
  end
  gfx.a=1;gfx.mode=0
- gfx.blit(slot,1,0,0,0,96,96,cx-size/2,cy-size/2,size,size)
+ -- The silhouette spans source rows 2..21 of 24, with an extra half unit below.
+ local side=math.max(1,math.floor(size+.5))
+ gfx.blit(slot,1,0,0,0,96,96,math.floor(cx-side/2+.5),math.floor(cy-side*11.5/24+.5),side,side)
 end

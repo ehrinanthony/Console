@@ -1,0 +1,88 @@
+desc:Console Effect - ADT
+slider1:0.3<0.05,2,0.01>-Rate (Hz)
+slider2:-80<-100,100,1>-Voice 1 Pan (%)
+slider3:18<12,70,0.1>-Voice 1 Delay (ms)
+slider4:1.5<0,5,0.01>-Voice 1 Motion (ms)
+slider5:100<0,100,1>-Voice 1 Level (%)
+slider6:1<0,1,1{Out,In}>-Voice 1
+slider7:-30<-100,100,1>-Voice 2 Pan (%)
+slider8:27<12,70,0.1>-Voice 2 Delay (ms)
+slider9:1.5<0,5,0.01>-Voice 2 Motion (ms)
+slider10:100<0,100,1>-Voice 2 Level (%)
+slider11:1<0,1,1{Out,In}>-Voice 2
+slider12:30<-100,100,1>-Voice 3 Pan (%)
+slider13:36<12,70,0.1>-Voice 3 Delay (ms)
+slider14:1.5<0,5,0.01>-Voice 3 Motion (ms)
+slider15:100<0,100,1>-Voice 3 Level (%)
+slider16:1<0,1,1{Out,In}>-Voice 3
+slider17:80<-100,100,1>-Voice 4 Pan (%)
+slider18:45<12,70,0.1>-Voice 4 Delay (ms)
+slider19:1.5<0,5,0.01>-Voice 4 Motion (ms)
+slider20:100<0,100,1>-Voice 4 Level (%)
+slider21:1<0,1,1{Out,In}>-Voice 4
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+// The original sums the two interpolated channels. Summing before storage
+// gives the same voice signal and uses one delay line.
+size=floor(srate*.1)+4; ring=128;
+function panel_config() (
+step=2*$pi*slider1/srate;
+i=0;loop(4,
+ n=2+i*5; p=i*4;
+ angle=(slider(n)*.01+1)*$pi*.25;
+ vol=slider(n+3)*.005*slider(n+4);
+ p[0]=vol*cos(angle); p[1]=vol*sin(angle);
+ p[2]=slider(n+1)*.001*srate; p[3]=slider(n+2)*.001*srate;
+ i+=1;
+);
+);
+@slider
+panel_config();
+@block
+ui_dirty ? (ui_dirty=0;panel_config(););
+@sample
+phase+=step; l=r=0;
+i=0;loop(4,
+ p=i*4; delay=p[2]+p[3]*sin(phase*(1+i*.071)+i*$pi*.5);
+ whole=floor(delay); frac=delay-whole;
+ a=pos-whole; a<0 ? a+=size; b=a==0 ? size-1 : a-1;
+ stem=ring[a]*(1-frac)+ring[b]*frac;
+ l+=stem*p[0]; r+=stem*p[1]; i+=1;
+);
+ring[pos]=.5*(spl0+spl1); pos+=1; pos>=size ? pos=0;
+spl0=l; spl1=r;
+
+@gfx 900 478
+ui_start(900,478,"ADT",0x7998f6);
+box(18,54,864,174,0x16191d);
+ui_i=0;loop(5,stroke(95+ui_i*178,90,95+ui_i*178,205,ui_grid);ui_i+=1;);
+label(52,58,86,24,"Left",1,ui_dim);label(408,58,86,24,"Center",1,ui_dim);label(764,58,86,24,"Right",1,ui_dim);
+label(22,81,64,24,"70 ms",4,ui_dim);label(22,191,64,24,"12 ms",4,ui_dim);
+ui_i=0;loop(4,
+ ui_n=2+ui_i*5;ui_vx=451+3.56*slider(ui_n);ui_vy=205-115*(slider(ui_n+1)-12)/58;
+ ui_click&&inside(ui_vx-15,ui_vy-15,30,30) ? (ui_voice=ui_i;ui_drag=80;);
+ ui_voice==ui_i&&ui_drag==80 ? (
+ put(ui_n,max(-100,min(100,floor((ux-451)/3.56+.5))));
+ put(ui_n+1,max(12,min(70,floor(120+(205-uy)*580/115+.5)*.1)));
+ );
+ stroke(ui_vx,ui_vy,ui_vx,205,ui_dim);
+ dot(ui_vx,ui_vy,15,ui_voice==ui_i ? ui_yellow : ui_grid);
+ dot(ui_vx,ui_vy,12,slider(ui_n+4) ? ui_accent : ui_dim);
+ sprintf(#ui_s,"%d",ui_i+1);label(ui_vx-14,ui_vy-14,28,28,#ui_s,2,0x101114);
+ ui_i+=1;
+);
+ui_i=0;loop(4,
+ sprintf(#ui_s,"Voice %d",ui_i+1);
+ key(18+ui_i*176,241,167,38,#ui_s,ui_voice==ui_i) ? ui_voice=ui_i;
+ ui_i+=1;
+);
+ui_base=2+5*ui_voice;
+key(722,241,160,38,"Voice In",slider(ui_base+4)) ? put(ui_base+4,1-slider(ui_base+4));
+dial(1,100,382,45,"Rate","%.2f Hz",0.05,2,0.01,1,0.3);
+dial(ui_base+0,275,382,45,"Pan","%+.0f%%",-100,100,1,0,ui_voice==0 ? -80 : ui_voice==1 ? -30 : ui_voice==2 ? 30 : 80);
+dial(ui_base+1,450,382,45,"Delay","%.1f ms",12,70,0.1,0,18+9*ui_voice);
+dial(ui_base+2,625,382,45,"Motion","%.2f ms",0,5,0.01,0,1.5);
+dial(ui_base+3,800,382,45,"Level","%.0f%%",0,100,1,0,100);
+ui_end();

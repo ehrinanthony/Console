@@ -1,0 +1,22 @@
+OpenAIR Hall impulse responses
+Open Acoustic Impulse Response Library, AudioLab, University of York
+https://webfiles.york.ac.uk/OPENAIR/IRs/
+
+Usina del Arte Symphony Hall, main S1 P5
+https://webfiles.york.ac.uk/OPENAIR/IRs/usina-del-arte-symphony-hall/stereo/usina_main_s1_p5.wav
+
+St. George's Episcopal Church, medium
+https://webfiles.york.ac.uk/OPENAIR/IRs/st-georges-episcopal-church/stereo/st_georges_medium.wav
+
+Elveden Hall, Suffolk, England, Marble Hall
+https://webfiles.york.ac.uk/OPENAIR/IRs/elveden-hall-suffolk-england/stereo/1a_marble_hall.wav
+
+Attribution follows the OpenAIR Creative Commons Attribution 4.0 convention.
+https://creativecommons.org/licenses/by/4.0/
+The source WAV directories do not include individual license statements.
+Check the original collection terms before redistribution.
+
+Console changes include aligning arrivals, suppressing the direct signal,
+resampling to 48 kHz, filtering low frequencies, fading residual noise,
+matching levels and packing the stereo responses into one 24-bit WAV file.
+No endorsement is implied.

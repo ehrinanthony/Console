@@ -7,47 +7,16 @@ M.classics=families
 function M.classic_bus(t)
  return t~=R.GetMasterTrack(0) and (M.is_bus(t) or M.name(t)=='Sub-Master')
 end
-local function tag(id)return 'Console / '..id end
-local function guid(t,id,value)
- local _,s=R.GetSetMediaTrackInfo_String(t,'P_EXT:EhrinStageMixer.classic.'..id,value or '',value~=nil)
- return s
-end
-local owners={}
-for mode,ids in pairs(families) do for _,id in ipairs(ids) do owners[id]=mode end end
-function M.classic_owner(t,i,ident,name)
- local id=ident:match('Ehrin Classics/([^/]+)%.jsfx$')
- if owners[id] and (name==tag(id) or guid(t,id)==R.TrackFX_GetFXGUID(t,i)) then return owners[id],id end
-end
 function M.classic_find(t,id)
- local saved=guid(t,id)
- for i=0,R.TrackFX_GetCount(t)-1 do
-  local matchesGUID=saved~='' and R.TrackFX_GetFXGUID(t,i)==saved
-  local _,name=R.TrackFX_GetNamedConfigParm(t,i,'renamed_name')
-  if matchesGUID or name==tag(id) then
-   local _,ident=R.TrackFX_GetNamedConfigParm(t,i,'fx_ident')
-   if (ident or ''):gsub('\\','/'):match('Ehrin Classics/([^/]+)%.jsfx$')==id then return i end
-  end
+ for mode,ids in pairs(families) do
+  if ids[1]==id then return M.stage_find(t,mode,'eq') end
+  if ids[2]==id then return M.stage_find(t,mode,'comp') end
  end
  return -1
 end
-local function ensure(t,id)
- local i=M.classic_find(t,id)
- if i>=0 then return i end
- i=R.TrackFX_AddByName(t,'JS: Ehrin Classics/'..id..'.jsfx',false,-1)
- assert(i>=0,'Missing Console effect: '..id)
- guid(t,id,R.TrackFX_GetFXGUID(t,i))
- R.TrackFX_SetNamedConfigParm(t,i,'renamed_name',tag(id))
- return i
-end
-function M.classic_stage(t,mode)
- local ids=families[mode]
- ensure(t,ids[1])
- if M.classic_bus(t) then ensure(t,ids[2]) end
-end
 function M.classic_reduction(t,fx,enableParam)
  if fx<0 or R.GetMediaTrackInfo_Value(t,'I_FXEN')==0 or not R.TrackFX_GetEnabled(t,fx) or R.TrackFX_GetParam(t,fx,enableParam or 10)<.5 then return 0 end
- local ok,v=R.TrackFX_GetNamedConfigParm(t,fx,'GainReduction_dB')
- return ok and math.abs(tonumber(v) or 0) or 0
+ return (R.TrackFX_GetParam(t,fx,12))
 end
 -- The managed EQ exposes its pre-processing input peak in a hidden meter.
 function M.classic_input_db(t,fx)
@@ -55,22 +24,33 @@ function M.classic_input_db(t,fx)
  if R.TrackFX_GetNumParams(t,fx)<26 then return -120 end
  return R.TrackFX_GetParam(t,fx,25)
 end
-function M.classic_allowed(t,mode,i)
- local ids=families[mode]
- if not ids or M.classic_bus(t) then return true end
- local _,ident=R.TrackFX_GetNamedConfigParm(t,i,'fx_ident')
- return not (ident or ''):gsub('\\','/'):find('/'..ids[2]..'.jsfx',1,true)
-end
 -- Input gain range is shared on channel and bus strips; ISA retains its range.
 defs['610A-EQ'][5]={lo=0,hi=20,step=5,default=0}
 defs['2448-EQ'][23]={lo=0,hi=20,step=.1,default=0}
 defs['A-Range-EQ'][17]={lo=0,hi=20,step=.1,default=0}
 function M.classic_spec(mode,unit,p)return defs[families[mode][unit]][p+1] end
+-- Panel indices are zero-based. The named stage owns each parameter.
+local inputs={
+ ['610']={[4]=0,[3]=1,[6]=2}, API={[22]=0,[21]=1,[24]=2},
+ ['A-Range']={[16]=0,[15]=1,[18]=2},ISA={[16]=0,[15]=1,[18]=2,[17]=3}}
+local filters={['A-Range']={[8]=0,[9]=1,[10]=2,[11]=3,[12]=4,[13]=5},ISA={[12]=0,[13]=1}}
+local function target(mode,unit,p)
+ if unit==2 then return 'comp',p end
+ if inputs[mode][p] then return 'input',inputs[mode][p] end
+ if filters[mode] and filters[mode][p] then return 'filters',filters[mode][p] end
+ return 'eq',p
+end
+function M.classic_read(t,mode,unit,p)
+ local role,index=target(mode,unit,p)
+ return M.stage_read(t,mode,role,index,M.classic_spec(mode,unit,p).default)
+end
 function M.classic_write(t,mode,unit,p,v)
- if M.track_mode(t)~=mode or (unit==2 and not M.classic_bus(t)) then return end
- local fx=ensure(t,families[mode][unit])
- local s=M.classic_spec(mode,unit,p)
- local n=s.lo+math.floor((v-s.lo)/s.step+.5)*s.step
- R.TrackFX_SetParam(t,fx,p,math.max(s.lo,math.min(s.hi,n)))
+ if (M.is_effect and M.is_effect(t)) or M.track_mode(t)~=mode or (unit==2 and not M.classic_bus(t)) then return end
+ -- Linked 550 gestures must never address a bus graphic EQ.
+ if mode=='API' and unit==1 and p<=20 and M.classic_bus(t) then return end
+ local spec=M.classic_spec(mode,unit,p)
+ local n=spec.lo+math.floor((v-spec.lo)/spec.step+.5)*spec.step
+ local role,index=target(mode,unit,p)
+ M.stage_write(t,mode,role,index,math.max(spec.lo,math.min(spec.hi,n)))
 end
 end

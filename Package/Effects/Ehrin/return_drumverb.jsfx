@@ -1,0 +1,114 @@
+desc:Console Effect - DrumVerb
+// Shadow Channel Ambience, scale 1. Original wet output at full send.
+import return_diffusion.jsfx-inc
+slider1:-30<-80,0,0.1>-Input Threshold (dB, -80 = Off)
+slider2:0.85<0.15,4,0.01>-Decay (s)
+slider3:18<0,80,0.1>-Pre-Delay (ms)
+slider4:6000<1500,12000,1>-Damping (Hz)
+slider5:75<0,100,1>-Diffusion (%)
+slider6:-80<-80,0,0.1>-Input (dB)
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+ext_nodenorm=1;
+lengths=400; lengths[0]=29.7; lengths[1]=37.1; lengths[2]=41.1; lengths[3]=43.7;
+room_setup(4);
+function early_setup(p,a,b,c) (
+  allocline(p,floor(.5+srate*.0005));
+  allocline(p+3,floor(.5+srate*a*.001));
+  allocline(p+6,floor(.5+srate*b*.001));
+  allocline(p+9,floor(.5+srate*c*.001));
+);
+function early(p,x) local(y) (
+  y=p[0][p[2]]; push(p,x);
+  y=ap(p+3,y,.55); y=ap(p+6,y,.55); y=ap(p+9,y,.55);
+  p[12]=lp*p[12]+(1-lp)*y; .3*p[12];
+);
+early_setup(48,.9,2.3,5.7); early_setup(64,.7,1.9,4.7);
+function tap(p,n) local(j) (
+  j=p[2]-p[20+n]; j<0 ? j+=p[1];
+  p[24+n]=lp*p[24+n]+(1-lp)*p[0][j];
+);
+function body(p) (
+  (.7*tap(p,0)+.5*tap(p,1)+.4*tap(p,2)+.8*tap(p,3))/sqrt(1.54);
+);
+p=128; loop(4,
+ p[20]=max(1,floor(.5+p[1]*.04)); p[21]=max(1,floor(.5+p[1]*.12));
+ p[22]=max(1,floor(.5+p[1]*.33)); p[23]=p[1]; p+=32;
+);
+attack=exp(-5000/srate); release=exp(-1/(srate*.012)); close=exp(-100/srate);
+ui_history=heap;
+function panel_config() (
+configure_room(4,slider2,slider3,slider4,slider5);
+threshold=10^(slider1/20);
+);
+@slider
+panel_config();
+@block
+ui_dirty ? (ui_dirty=0;panel_config(););
+slider6=max(-80,min(0,20*log10(max(.00001,blockpeak))));
+blockpeak=0;
+@sample
+peak=max(abs(spl0),abs(spl1)); a=peak>env ? attack : release;
+env=a*env+(1-a)*peak; blockpeak=max(blockpeak,env);
+// Close the send only. The network keeps running during quiet passages.
+send=slider1<=-79.99 ? 1 : env>=threshold ? attack*send+(1-attack) : close*send;
+diff+=smooth*(target-diff);
+// Leave the network asleep only before the first input. Its modulation
+// clocks continue during silent lead-in, and every tail runs to completion.
+!network_started && spl0===0 && spl1===0 ? (
+ silent_frames+=1;
+) : (
+ !network_started ? (
+  phase_ptr=128;
+  loop(4,
+   phase_pos=phase_ptr[3]+silent_frames*phase_ptr[4];
+   phase_ptr[3]=phase_pos-2*$pi*floor(phase_pos/(2*$pi));
+   phase_ptr+=32;
+  );
+  network_started=1;
+ );
+l=pre(0,spl0*send); r=pre(3,spl1*send);
+d0=feedback_read(128); d1=feedback_read(160); d2=feedback_read(192); d3=feedback_read(224);
+b0=body(128); b1=body(160); b2=body(192); b3=body(224);
+dl=.9*l+.1*spread(16,l); dr=.9*r+.1*spread(28,r);
+push(128,.3*dl+.5*(d0+d1+d2+d3));
+push(160,.3*dr+.5*(d0-d1+d2-d3));
+push(192,.3*(.7*dl+.3*dr)+.5*(d0+d1-d2-d3));
+push(224,.3*(.7*dr-.3*dl)+.5*(d0-d1-d2+d3));
+spl0=2.5*(.58*(b0+b2-b3)+early(48,.85*l+.15*r));
+spl1=2.5*(.58*(b1+b3-b2)+early(64,.85*r+.15*l));
+);
+ui_high=max(ui_high,env);
+(ui_frames+=1)>=srate*.003 ? (
+ ui_slot=ui_history+ui_ptr;ui_slot[0]=max(0,min(1,1+log10(max(.0001,ui_high))/4));ui_slot[500]=send;
+ ui_ptr=(ui_ptr+1)%408;ui_frames=ui_high=0;
+);
+
+@gfx 900 422
+ui_start(900,422,"DrumVerb",0xef6466);
+box(18,54,864,174,0x16191d);
+ui_i=0;loop(9,stroke(42+102*ui_i,89,42+102*ui_i,211,ui_grid);ui_i+=1;);
+ui_i=0;loop(5,stroke(42,90+30*ui_i,858,90+30*ui_i,ui_grid);ui_i+=1;);
+label(32,60,90,24,"Input",1,ui_dim);label(123,60,130,24,"Gate Gain",1,ui_accent);
+ui_i=0;ui_p=ui_history+ui_ptr;
+loop(408,
+ ui_b=ui_p[0]*120;
+ box(42+2*ui_i,210-ui_b,2,ui_b,0x536070);
+ ui_b=ui_p[500]*120;
+ ui_i ? stroke(40+2*ui_i,210-ui_a,42+2*ui_i,210-ui_b,ui_accent);
+ ui_a=ui_b;ui_p+=1;ui_p>=ui_history+408 ? ui_p=ui_history; ui_i+=1;
+);
+ui_t=90-1.5*slider1;stroke(42,ui_t,858,ui_t,ui_yellow);
+sprintf(#ui_s,"Threshold   %.1f dB",slider1);label(664,60,198,24,#ui_s,1,ui_yellow);
+ce_field(100+1,1,ui_x+664*ui_z,ui_y+60*ui_z,198*ui_z,24*ui_z,-80,0,.1,1,0);
+ui_click&&inside(42,90,816,120) ? ui_drag=90;
+ui_drag==90 ? put(1,max(-80,min(0,floor((90-uy)/1.5*10+.5)*.1)));
+ui_accent=0x8e69b0;
+dial(1,100,328,45,"Threshold","%.1f dB",-80,0,0.1,0,-30);
+dial(2,275,328,45,"Decay","%.2f s",0.15,4,0.01,1,0.85);
+dial(3,450,328,45,"Pre-Delay","%.1f ms",0,80,0.1,0,18);
+dial(4,625,328,45,"Damping","%.0f Hz",1500,12000,1,1,6000);
+dial(5,800,328,45,"Diffusion","%.0f%%",0,100,1,0,75);
+ui_end();

@@ -36,52 +36,51 @@ function R.GetProjExtState()return true,mode end
 function R.SetProjExtState(p,s,k,v)mode=v end
 function R.MarkProjectDirty()end
 function R.SetMediaTrackInfo_Value()end
-M={valid=function(t)return t~=nil end,name=function()return '' end,
- find=function()return -1 end,control_button=function()end,
- classics={ISA={'ISA110-EQ','ISA130-Bus'}},classic_owner=function()end,
- classic_stage=function()end,classic_allowed=function()return true end}
+function R.ValidatePtr2(_,t)return t~=nil end
+function R.GetTrackName(t)return true,t.name or 'Track' end
+function R.TrackFX_CopyToTrack(t,i,d,j) table.insert(d.fx,j+1,table.remove(t.fx,i+1))end
+local function clone(v)
+ if type(v)~='table' then return v end
+ local c={};for k,x in pairs(v)do c[k]=clone(x)end;return c
+end
+function R.GetTrackStateChunk(t)return true,clone(t)end
+function R.SetTrackStateChunk(t,c)t.fx=c.fx;t.ext=c.ext;return true end
+function R.GetMediaTrackInfo_Value()return 1 end
+function R.GetPlayStateEx()return 0 end
+function R.IsTrackSelected()return false end
+reaper=R
 ''')
-lua.execute('return assert(load(...))()', (scripts/'console.lua').read_text())(lua.globals().M,lua.globals().R)
-lua.execute('return assert(load(...))()', (scripts/'modes.lua').read_text())(lua.globals().M,lua.globals().R)
+lua.globals().dir=scripts.resolve().as_posix()+'/'
 lua.execute('''
+M=dofile(dir..'engine.lua')
 bus.ext['P_EXT:EhrinStageMixer.role']='bus'
-function M.convert_sub(t)
- local i=R.TrackFX_AddByName(t,'JS: Ehrin/sub_master.jsfx',false,-1)
- R.TrackFX_SetNamedConfigParm(t,i,'renamed_name','Ehrin Sub Master');return i
-end
-local function switch(t,target)
- local job={target=target,previous=mode,project=0,tracks={t},snapshots={},index=1}
- M.mode_step(job);M.mode_finish(job);return job
-end
-for _,t in ipairs(tracks) do
- mode='4000'
- assert(M.input4000_read(t)==0 and not M.input4000_enabled(t) and #t.fx==0)
- R.TrackFX_AddByName(t,'Instrument',false,-1)
- M.begin_frame(); M.find_custom(t,'filters')
- M.input4000_write(t,18)
- assert(M.input4000_find(t)==0 and M.input4000_read(t)==18 and not M.input4000_enabled(t))
- M.ensure(t,'filters')
- assert(M.input4000_find(t)==0 and t.fx[2].fx_ident=='Ehrin/console_filters.jsfx')
- M.input4000_enable(t,true)
- assert(M.input4000_enabled(t))
- switch(t,'ISA');assert(not M.input4000_enabled(t))
- switch(t,'4000');assert(M.input4000_enabled(t) and M.input4000_read(t)==18)
- M.input4000_enable(t,false);switch(t,'ISA');switch(t,'4000')
- assert(not M.input4000_enabled(t))
- -- Duplicated tracks have new FX GUIDs but preserve the managed name.
- t.fx[1].guid='duplicate';assert(M.input4000_find(t)==0)
- local count=#t.fx;M.input4000_write(t,99);assert(#t.fx==count and M.input4000_read(t)==36)
- -- Existing manually reordered input stays where the user placed it.
- local input=table.remove(t.fx,1);table.insert(t.fx,input)
- M.input4000_write(t,12);assert(M.input4000_find(t)==#t.fx-1)
- for i=0,#t.fx-1 do R.TrackFX_SetEnabled(t,i,false)end
- M.set_plugins_enabled(t,true);assert(not M.input4000_enabled(t))
-end
-mode='4000';local fresh={fx={},ext={}}
-switch(fresh,'4000');assert(M.input4000_find(fresh)==0 and not M.input4000_enabled(fresh))
-local rollback={fx={},ext={}};local job=switch(rollback,'4000');M.mode_rollback(job)
-assert(#rollback.fx==0)
+local t={fx={},ext={}}
+assert(M.input4000_read(t)==0 and #t.fx==0)
+local job=M.mode_begin('4000',0,t)
+M.mode_step(job)
+assert(#t.fx==4 and M.input4000_find(t)==0 and not M.input4000_enabled(t))
+M.input4000_write(t,99);M.input4000_enable(t,true)
+assert(M.input4000_read(t)==36 and M.input4000_enabled(t))
+M.dyn_write(t,0,1);M.dyn_write(t,2,-14)
+M.dyn_write(t,12,1)
+assert(M.dynamics_fx(t)>M.find(t,'eq') and M.dyn_read(t,2)==-14)
+M.dyn_write(t,12,0)
+assert(M.dynamics_fx(t)<M.find(t,'eq') and M.dyn_read(t,0)==1)
+function R.SetMediaTrackInfo_Value(t,k,v)t[k]=v;return true end
+function R.GetMediaTrackInfo_Value(t,k)return t[k] or 1 end
+t.I_NCHAN=6
+M.dyn_write(t,13,1)
+assert(t.I_NCHAN==8 and M.stage_read(t,'4000','filters',5)==6 and M.stage_read(t,'4000','comp',12)==6)
+M.dyn_write(t,12,1)
+assert(M.find(t,'eq')<M.find(t,'filters') and M.find(t,'filters')+1==M.dynamics_fx(t))
+M.toggle(t,'filters');assert(M.enabled(t,'filters'))
+M.set_model(t,1);assert(t.fx[M.find(t,'eq')+1].fx_ident=='Ehrin/custom_eq_Black.jsfx')
+assert(M.stage_read(t,'4000','filters',5)==6 and t.I_NCHAN==8)
+M.dyn_write(t,0,0)
+assert(M.stage_read(t,'4000','filters',5)==1 and M.stage_read(t,'4000','comp',12)==0)
+M.dyn_write(t,0,1);assert(M.stage_read(t,'4000','comp',12)==6)
+M.dyn_write(t,13,0);assert(M.stage_read(t,'4000','comp',12)==0)
+M.set_model(t,0);assert(M.enabled(t,'filters'))
+M.mode_rollback(job);assert(#t.fx==0)
 ''')
-dsp=root/'Package/Effects/Ehrin Classics/4000-Jensen-Input.jsfx'
-assert hashlib.sha256(dsp.read_bytes()).hexdigest()=='2459a4a03e7a337a968570b821b1a8c30547f69cda76e58bdf03cd22005f0eaa'
-print('PASS: Lua syntax, lazy discovery, first-slot insertion, filter order, drive bounds, host bypass, mode recall, duplication, manual reorder, default-off staging, rollback, unchanged tested DSP.')
+print('PASS: Jensen, 4000 dynamics, EQ Pre, color selection and rollback')

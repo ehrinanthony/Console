@@ -1,0 +1,371 @@
+desc:Console Effect - Space (Wet Only)
+tags: reverb stereo
+options:maxmem=33554432
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+slider1:2<0.15,12,0.01>Decay (Plate s / Room and Hall Fraction)
+slider2:0<0,200,1>Pre-Delay (ms)
+slider3:100<0,100,1>Size (%)
+slider4:20<0,100,1>Diffusion / Room Early Reflections (%)
+slider5:74<0,100,1>Damping (%)
+slider6:100<0,150,1>Width (%)
+slider7:0<0,2,1{Plate,Room,Hall}>-Space
+
+@init
+ext_nodenorm=1;
+// Plate uses two measured responses at original speed. See Hopkins-EMT140-LICENSE.txt.
+// Room uses four stereo responses of OpenAIR measurements. See OpenAIR-Room-LICENSE.txt.
+// Hall uses three stereo OpenAIR responses. See OpenAIR-Hall-LICENSE.txt.
+// No recirculating audio, modulation or direct tap.
+// Begin host file I/O
+function loadIR(dest,words) local(h,ch,rate,ok) (
+ h=hall ? file_open("OpenAIR_Hall.wav") : room ? file_open("OpenAIR_Room.wav") : file_open("Hopkins_EMT140.wav");
+ ok=0;
+ h>=0 ? (
+  file_riff(h,ch,rate);
+  ch==2 && rate==48000 ? ok=(file_mem(h,dest,words)==words);
+  file_close(h);
+ );
+ ok
+);
+// End host file I/O
+function measured(i) local(pos,frac,ptr) (
+ pos=i*ratio;
+ frac=pos-floor(pos);
+ ptr=source+2*floor(pos);
+ pos<frames-1 ? (
+  irL=ptr[0]+frac*(ptr[2]-ptr[0]);
+  irR=ptr[1]+frac*(ptr[3]-ptr[1]);
+ ) : (irL=irR=0;);
+);
+function tap(base,n) local(a,b,f) (
+ a=floor(n);f=n-a;
+ b=(writepos-a)&262143;
+ base[b]+f*(base[(b-1)&262143]-base[b])
+);
+// Partitioned overlap-add. Each tier starts exactly two hops into its IR.
+// All spectra are aligned power-of-two arrays within 65536-word boundaries.
+function allocate(base,hop,num)
+ instance(p,cap,stride,feed,sum,out,overlap,work,irs,hist,head,at,filled,built,active) (
+ p=hop;
+ cap=num;
+ stride=4*p;
+ feed=base;
+ sum=feed+stride;
+ out=sum+stride;
+ overlap=out+stride;
+ work=overlap+stride;
+ irs=work+stride;
+ hist=irs+cap*stride;
+ head=0;at=0;filled=0;built=0;active=0;
+ hist+cap*stride
+);
+// Transform one stereo pair per frame to spread the FFT preparation cost.
+function process(m,s)
+ instance(p,cap,stride,feed,sum,out,overlap,work,irs,hist,head,at,filled,built,active,
+  make,buildptr,part,offset,irpos,xpos,amp,chunk,l,r,age,blocktime,request,blend,
+  envelope,stepgain,hoploss,prevloss,gains)
+ local(k,n,xptr,word,delta,remain,slot,weight) (
+ k=2*at;
+ at==0 ? (
+  blocktime=p/srate;
+  // Local exponential ramps avoid a different decay slope inside each
+  // partition. Track the accumulated loss of each buffered input hop so
+  // increasing Decay only slows future loss, never amplifies old audio.
+  envelope=1;
+  hoploss=exp(-6.90775528*blocktime*loss);
+  stepgain=exp(-6.90775528*loss/srate);
+  gains=overlap+2*p;
+  request=min(cap,max(0,ceil(tailtime/blocktime)-2));
+  make=built<request;
+  buildptr=irs+built*stride;
+  active=min(request,min(filled,built));
+  filled>0 ? fft(hist+head*stride,2*p);
+  active>0 ? (
+   part=0;offset=0;irpos=irs;xpos=hist+head*stride;
+   chunk=active*4;
+   blend=rise;
+  );
+ );
+ // Complex input is mid + i*side. The two components of each complex
+ // response are independent left/right impulse responses.
+ // Inverse-weight input by its position in the hop. The matching
+ // output ramp leaves exactly the loss between input and arrival.
+ weight=request>0 ? tailLevel/envelope : 0;
+ feed[k]=m*weight;feed[k+1]=s*weight;
+ l=envelope*(out[k]+prevloss*overlap[k]);
+ r=envelope*(out[k+1]+prevloss*overlap[k+1]);
+ envelope*=stepgain;
+ overlap[k]=out[2*p+k];
+ overlap[k+1]=out[2*p+k+1];
+ make ? (
+  measured((built+2)*p+at);
+  buildptr[k]=irL/(2*p);
+  buildptr[k+1]=irR/(2*p);
+ );
+ // Spread the multiply-adds evenly across a hop, including long tails.
+ active>0 ? (
+  remain=chunk;
+  loop(2,
+   remain>0 ? (
+    offset==0 ? (
+     memcpy(work,xpos,stride);
+     convolve_c(work,irpos,p*2);
+     age=part+2.5;
+     slot=head+part;
+     slot>=cap ? slot-=cap;
+     gains[slot]*=hoploss;
+     amp=gains[slot]*(1-early*exp(-age*blocktime/blend));
+    );
+    n=min(remain,stride-offset);
+    word=offset;
+    loop(n/4,
+     sum[word]+=work[word]*amp;
+     sum[word+1]+=work[word+1]*amp;
+     sum[word+2]+=work[word+2]*amp;
+     sum[word+3]+=work[word+3]*amp;
+     word+=4;
+    );
+    remain-=n;offset+=n;
+    offset>=stride ? (
+     offset=0;part+=1;irpos+=stride;xpos+=stride;
+     xpos>=hist+cap*stride ? xpos=hist;
+    );
+   );
+  );
+ );
+ at+=1;
+ at>=p ? (
+  at=0;
+  make ? (
+   memset(buildptr+2*p,0,2*p);
+   fft(buildptr,2*p);
+   built+=1;
+  );
+  active>0 ? ifft(sum,2*p);
+  delta=out;out=sum;sum=delta;
+  memset(sum,0,stride);
+  head-=1;head<0 ? head=cap-1;
+  xptr=hist+head*stride;
+  memcpy(xptr,feed,2*p);
+  memset(xptr+2*p,0,2*p);
+  gains[head]=hoploss;
+  prevloss=hoploss;
+  // Discard expired history permanently, even if the knob is raised later.
+  filled=min(request,active+1);
+ );
+);
+function air(x,coef) instance(lp,bass) (
+ bass+=hp*(x-bass);
+ lp+=coef*(x-bass-lp);
+ lp
+);
+function align64(n) ( ceil(n/65536)*65536 );
+writepos=0;
+leftbuf=65536;rightbuf=327680;
+small=srate<=50000?256:srate<=100000?512:1024;
+medium=small*8;
+large=8192;
+// The first 16 samples are direct FIR. Each FFT tier then starts
+// where the previous one ends, without delaying the recorded onset.
+function allocateBank(addr,seconds) instance(idle) (
+ // Unused captures start asleep. A previous tail drains before sleeping again.
+ idle=ceil(srate*seconds)+2*large;
+ addr=this.tiny.allocate(addr,8,6);
+ addr=this.front.allocate(align64(addr),32,2*small/32-2);
+ addr=this.first.allocate(align64(addr),small,14);
+ medium<large ? addr=this.second.allocate(align64(addr),medium,2*large/medium-2);
+ this.last.allocate(align64(addr),large,max(1,ceil(seconds*min(srate,320000)/large)-2))
+);
+function bank(midIn,sideIn) instance(wl,wr) (
+ this.first.process(midIn,sideIn);
+ medium<large ? this.second.process(midIn,sideIn);
+ this.last.process(midIn,sideIn);
+ wl=this.first.l+this.second.l+this.last.l;
+ wr=this.first.r+this.second.r+this.last.r;
+);
+function capture(addr,length,natural,mix,mem) instance(wl,wr,idle)
+ local(j,idx,x,y,g,mx,sx,mi,si) (
+ source=addr;frames=length;
+ tailtime=length/48000;
+ // Additional loss only. At the natural setting the envelope is unity.
+ loss=!plate ? max(0,(1/decay-1)/natural) : max(0,1/decay-1/natural);
+ tailLevel=tail*ratio;
+ x=m*mix;y=s*mix;
+ // Drain every recorded frame plus the overlap before suspending a bank.
+ idle=x===0 && y===0 ? idle+1 : 0;
+ idle<=srate*tailtime+2*large ? (
+  this.bank(x,y);
+  this.tiny.process(x,y);
+  this.front.process(x,y);
+  wl+=this.tiny.l+this.front.l;
+  wr+=this.tiny.r+this.front.r;
+  mem[headpos]=x;
+  mem[headpos+16]=y;
+  g=tailLevel*(1-early);
+  j=0;
+  loop(16,
+   idx=(headpos-j)&15;
+   mx=mem[idx];sx=mem[16+idx];mi=mem[32+j];si=mem[48+j];
+   wl+=g*(mx*mi-sx*si);
+   wr+=g*(mx*si+sx*mi);
+   j+=1;
+  );
+ ) : (wl=wr=0;);
+);
+function headIR(addr,length,mem) local(j) (
+ source=addr;frames=length;
+ j=0;
+ loop(16,
+  measured(j);
+  mem[32+j]=irL;mem[48+j]=irR;
+  j+=1;
+ );
+);
+ratio=48000/srate;
+medium3=589824;medium5=medium3+2*226304;
+smooth=1-exp(-1/(0.026*srate));
+fresh=1;
+
+@slider
+weightsReady=0;
+room=slider7==1;
+hall=slider7==2;
+plate=!room && !hall;
+fresh || slider7!=previousMode ? (
+ // Reset overlapping FFT storage when switching between algorithms.
+ !fresh ? (
+  memset(256,0,256);
+  memset(589824,0,bankEnd-589824);
+ );
+ plate ? (
+  !loadIR(medium3,1158144) ? memset(medium3,0,1158144);
+  headIR(medium3,226304,256);
+  headIR(medium5,352768,320);
+  base=shortIR.allocateBank(align64(medium5+705536),226304/48000);
+  bankEnd=longIR.allocateBank(align64(base),352768/48000);
+ ) : (
+  // The packed stereo banks use interleaved samples. Lengths are in frames.
+  lenA=hall ? 104000 : 30000;
+  lenB=hall ? 142800 : 30000;
+  lenC=hall ? 216000 : 52800;
+  addrA=589824;addrB=addrA+2*lenA;addrC=addrB+2*lenB;
+  words=2*(lenA+lenB+lenC);
+  room ? (
+   // Four 57600-frame slots. Skip zero padding in shorter convolutions.
+   addrB=addrA+115200;addrC=addrB+115200;addrD=addrC+115200;
+   words=460800;
+   lenD=57600;
+  );
+  !loadIR(addrA,words) ? memset(addrA,0,words);
+  headIR(addrA,lenA,256);
+  headIR(addrB,lenB,320);
+  headIR(addrC,lenC,384);
+  base=smallSpace.allocateBank(align64(addrA+words),lenA/48000);
+  base=middleSpace.allocateBank(align64(base),lenB/48000);
+  bankEnd=largeSpace.allocateBank(align64(base),lenC/48000);
+  room ? (
+   headIR(addrD,lenD,448);
+   bankEnd=guildhall.allocateBank(align64(bankEnd),lenD/48000);
+  );
+ );
+ previousMode=slider7;
+ fresh=1;
+);
+targetpre=slider2*srate*0.001;
+sizeTarget=slider3*0.01;
+// Map the displayed integer percentages exactly to the four Room anchors.
+room ? sizeTarget=slider3<=33 ? slider3/33 : slider3<=67 ? 1+(slider3-33)/34 : 2+(slider3-67)/33;
+widthTarget=slider6*0.01;
+decayTarget=max(0.15,min(slider1,plate ? 6 : 1));
+amount=slider4*0.01;
+// Room and Hall are calibrated at 50%, the captured early/late balance.
+// Hall diffusion reduces early energy as the knob rises.
+earlyTarget=room ? 1-2*amount : hall ? 1.8*(amount-0.5) : 0.85*(1-amount);
+tailTarget=plate ? 0.58385 : 1;
+rise=plate ? 0.002+0.078*sizeTarget^2 : room ? 0.025 : 0.06;
+hp=1-exp(-2*$pi*(room?115:hall?65:92)/srate);
+top=(room?14000:hall?15700:17000)*exp(-2.25*slider5*0.01);
+toneTarget=1-exp(-2*$pi*top/srate);
+fresh ? (
+ pre=targetpre;scale=sizeTarget;width=widthTarget;decay=decayTarget;
+ tone=toneTarget;early=earlyTarget;tail=tailTarget;fresh=0;
+);
+
+@sample
+pre+=smooth*(targetpre-pre);
+scale+=smooth*(sizeTarget-scale);
+abs(scale-sizeTarget)<0.000001 ? scale=sizeTarget;
+width+=smooth*(widthTarget-width);
+decay+=smooth*(decayTarget-decay);
+abs(decay-decayTarget)<0.000001 ? decay=decayTarget;
+tone+=smooth*(toneTarget-tone);
+early+=smooth*(earlyTarget-early);
+tail+=smooth*(tailTarget-tail);
+abs(width-widthTarget)<0.000001 ? width=widthTarget;
+abs(pre-targetpre)<0.0001 ? pre=targetpre;
+leftbuf[writepos]=spl0;
+rightbuf[writepos]=spl1;
+xl=tap(leftbuf,pre);
+xr=tap(rightbuf,pre);
+writepos=(writepos+1)&262143;
+m=0.5*(xl+xr);
+s=0.5*(xl-xr);
+plate ? (
+ // Equal-power blend on the input so moving Decay never swaps a
+ // response under a ringing note. Both recordings end at their last frame.
+ !weightsReady || lastWeightInput!==decay ? (
+  weightsReady=1;lastWeightInput=decay;
+  blendPos=min(1,max(0,(decay-2.9)/3.1));
+  irWeight0=blendPos>=1 ? 0 : cos(blendPos*$pi/2);
+  irWeight1=sin(blendPos*$pi/2);
+ );
+ shortIR.capture(medium3,226304,2.9,irWeight0,256);
+ longIR.capture(medium5,352768,6,irWeight1,320);
+ headpos=(headpos+1)&15;
+ wl=shortIR.wl+longIR.wl;
+ wr=shortIR.wr+longIR.wr;
+) : (
+ // Crossfade on input so a Size change never replaces a ringing tail.
+ room ? (
+  // Genesis, Rymer, Elveden Smoking Room, York Guildhall.
+  // Correct the measured pink-weighted correlation between adjacent
+  // recordings on the input only, without changing a tail already playing.
+  !weightsReady || lastWeightInput!==scale ? (
+   weightsReady=1;lastWeightInput=scale;
+   rho=scale<1 ? -0.01715 : scale<2 ? -0.00638 : 0.05112;
+   blendGain=1/sqrt(1+rho*sin((scale-floor(scale))*$pi));
+   irWeight0=scale<1 ? cos(scale*$pi/2) : 0;
+   irWeight1=abs(scale-1)<1 ? cos((scale-1)*$pi/2) : 0;
+   irWeight2=abs(scale-2)<1 ? cos((scale-2)*$pi/2) : 0;
+   irWeight3=scale>2 ? sin((scale-2)*$pi/2) : 0;
+  );
+  m*=blendGain;s*=blendGain;
+  smallSpace.capture(addrA,lenA,0.213,irWeight0,256);
+  middleSpace.capture(addrB,lenB,0.375,irWeight1,320);
+  largeSpace.capture(addrC,lenC,0.77,irWeight2,384);
+  guildhall.capture(addrD,lenD,0.94,irWeight3,448);
+ ) : (
+  !weightsReady || lastWeightInput!==scale ? (
+   weightsReady=1;lastWeightInput=scale;
+   irWeight0=scale<0.5 ? cos(scale*$pi) : 0;
+   irWeight1=scale>0 && scale<1 ? sin(scale*$pi) : 0;
+   irWeight2=scale>0.5 ? sin((scale-0.5)*$pi) : 0;
+  );
+  smallSpace.capture(addrA,lenA,2.06,irWeight0,256);
+  middleSpace.capture(addrB,lenB,3,irWeight1,320);
+  largeSpace.capture(addrC,lenC,4.2,irWeight2,384);
+ );
+ headpos=(headpos+1)&15;
+ wl=smallSpace.wl+middleSpace.wl+largeSpace.wl+(room ? guildhall.wl : 0);
+ wr=smallSpace.wr+middleSpace.wr+largeSpace.wr+(room ? guildhall.wr : 0);
+);
+wl=al.air(wl,tone);
+wr=ar.air(wr,tone);
+mid=0.5*(wl+wr);
+side=0.5*width*(wl-wr);
+spl0=mid+side;
+spl1=mid-side;
+

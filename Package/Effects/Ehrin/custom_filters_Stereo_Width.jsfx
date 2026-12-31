@@ -1,0 +1,66 @@
+desc:Console Filters - Stereo Width
+slider1:100<0,150,0.1>-Width (%)
+slider2:0<0,126,1>-Console detector pair offset
+slider3:0<-1,1,0.001>-Correlation
+slider4:0<-8,8,0.00001>-Scope 1
+slider5:0<-8,8,0.00001>-Scope 2
+slider6:0<-8,8,0.00001>-Scope 3
+slider7:0<-8,8,0.00001>-Scope 4
+slider8:0<-8,8,0.00001>-Scope 5
+slider9:0<-8,8,0.00001>-Scope 6
+slider10:0<-8,8,0.00001>-Scope 7
+slider11:0<-8,8,0.00001>-Scope 8
+slider12:0<-8,8,0.00001>-Scope 9
+slider13:0<-8,8,0.00001>-Scope 10
+slider14:0<-8,8,0.00001>-Scope 11
+slider15:0<-8,8,0.00001>-Scope 12
+slider16:0<-8,8,0.00001>-Scope 13
+slider17:0<-8,8,0.00001>-Scope 14
+slider18:0<-8,8,0.00001>-Scope 15
+slider19:0<-8,8,0.00001>-Scope 16
+slider20:0<-8,8,0.00001>-Scope 17
+slider21:0<-8,8,0.00001>-Scope 18
+slider22:0<-8,8,0.00001>-Scope 19
+slider23:0<-8,8,0.00001>-Scope 20
+slider24:0<-8,8,0.00001>-Scope 21
+slider25:0<-8,8,0.00001>-Scope 22
+slider26:0<-8,8,0.00001>-Scope 23
+slider27:0<-8,8,0.00001>-Scope 24
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+scope=128;
+pole=exp(-1/(.15*srate));
+@block
+slider3=ll*rr>0.0000000000000001 ? max(-1,min(1,lr/sqrt(ll*rr))) : 0;
+idx=0; nextpoint=0;
+@sample
+pair=slider2;
+mid=.5*(spl0+spl1); side=.005*slider1*(spl0-spl1);
+l=mid+side; r=mid-side;
+ll=pole*ll+(1-pole)*l*l; rr=pole*rr+(1-pole)*r*r; lr=pole*lr+(1-pole)*l*r;
+idx>=floor(nextpoint*samplesblock/12) && nextpoint<12 ? (
+ slider(4+2*nextpoint)=side; slider(5+2*nextpoint)=mid; nextpoint+=1;
+);
+idx+=1;
+pair>=2 && pair+1<num_ch ? (
+ spl(pair)=mid+side; spl(pair+1)=mid-side;
+) : pair==0 ? (spl0=mid+side; spl1=mid-side;);
+scope[scopepos]=side; scope[1024+scopepos]=mid;scopepos=(scopepos+1)%1024;
+@gfx 620 380
+ui_start(620,380,"Stereo Width",0x43c9dd);
+box(18,56,320,304,0x15191d);
+stroke(39,208,317,208,ui_grid);stroke(178,68,178,348,ui_grid);
+stroke(40,70,316,346,0x424853);stroke(40,346,316,70,0x424853);
+label(24,60,30,24,"L",2,ui_text);label(300,60,30,24,"R",2,ui_text);
+jv=0;loop(1024,
+ av=(scopepos+jv)%1024;
+ dot(178+max(-151,min(151,scope[av]*230)),208-max(-145,min(145,scope[1024+av]*230)),.95,ui_accent);
+ jv+=1;
+);
+dial(1,477,159,65,"Width","%.1f%%",0,150,.1,0,100);
+sprintf(#cor,"Correlation     %+.2f",slider3);label(356,272,244,28,#cor,2,ui_text);
+box(374,316,206,4,0x6b7176);dot(477+slider3*103,318,6,ui_accent);
+label(355,329,38,20,"-1",1,ui_dim);label(458,329,38,20,"0",1,ui_dim);label(562,329,38,20,"+1",1,ui_dim);
+ui_end();

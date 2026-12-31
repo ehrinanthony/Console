@@ -1,114 +1,46 @@
 -- REAPER-only backend. Reading the mixer never adds FX or changes a project.
-local R=reaper
-local M={}
+-- Share only immutable FX identity reads across the display lookups.
+-- Do not retain meter readings in the identity cache or reuse display data for edits.
+local display
+local dir=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
+--@windows
+local nativeFX=dofile(dir..'native_fx.lua')(reaper)
+--@endwindows
+local R=setmetatable({}, {__index=reaper})
+function R.TrackFX_GetNamedConfigParm(t,i,k)
+ if not display or (k~='fx_ident' and k~='renamed_name') then
+--@windows
+  return nativeFX.config(t,i,k)
+--@endwindows
+--@portable return reaper.TrackFX_GetNamedConfigParm(t,i,k)
+ end
+ local row=display[t]
+ if not row then row={};display[t]=row end
+ local column=row[k]
+ if not column then column={};row[k]=column end
+ local v=column[i]
+ if v~=nil then return true,v end
+--@windows
+ local ok,value=nativeFX.config(t,i,k)
+--@endwindows
+--@portable local ok,value=reaper.TrackFX_GetNamedConfigParm(t,i,k)
+ if ok then column[i]=value end
+ return ok,value
+end
+--@windows
+R.TrackFX_AddByName=nativeFX.add
+R.TrackFX_SetParam=nativeFX.set
+local M={nativeFX=nativeFX}
+--@endwindows
+--@portable local M={}
 local prefix='P_EXT:EhrinStageMixer.'
-local names={eq='Ehrin Console EQ',filters='Ehrin Console Filters'}
-local types={eq={0,8,8,1},filters={4,3,8,8}}
 local function valid(t) return t and R.ValidatePtr2(0,t,'MediaTrack*') end
 M.valid=valid
-function M.find(t,kind)
- if not valid(t) then return -1 end
- local _,guid=R.GetSetMediaTrackInfo_String(t,prefix..kind,'',false)
- for i=0,R.TrackFX_GetCount(t)-1 do
-  if guid~='' and R.TrackFX_GetFXGUID(t,i)==guid then return i end
- end
- -- A duplicated track receives new FX GUIDs but preserves the managed FX names.
- for i=0,R.TrackFX_GetCount(t)-1 do
-  local _,name=R.TrackFX_GetNamedConfigParm(t,i,'renamed_name')
-  if name==names[kind] then return i end
- end
- return -1
-end
-local function band_id(t,fx,band)
- local ok,kind,index=R.TrackFX_GetEQParam(t,fx,band*3)
- if not ok then error('The managed EQ is no longer a ReaEQ instance.') end
- return kind,index
-end
-local function set_raw(t,fx,band,param,v)
- local kind,index=band_id(t,fx,band)
- assert(R.TrackFX_SetEQParam(t,fx,kind,index,param,v,false),'ReaEQ parameter update failed')
-end
-function M.ensure(t,kind)
- assert(valid(t),'Track no longer exists')
- local fx=M.find(t,kind)
- if fx>=0 then return fx end
- -- New filters precede the existing chain; new EQ follows it. Existing managed
- -- instances retain their position so later manual reordering is respected.
- fx=R.TrackFX_AddByName(t,'ReaEQ (Cockos)',false,kind=='filters' and -1000 or -1)
- assert(fx>=0,'REAPER could not load its built-in ReaEQ effect.')
- R.TrackFX_SetNamedConfigParm(t,fx,'renamed_name',names[kind])
- R.GetSetMediaTrackInfo_String(t,prefix..kind,R.TrackFX_GetFXGUID(t,fx),true)
- for band=0,3 do
-  R.TrackFX_SetNamedConfigParm(t,fx,'BANDTYPE'..band,tostring(types[kind][band+1]))
-  R.TrackFX_SetNamedConfigParm(t,fx,'BANDENABLED'..band,(kind=='filters' and band>=2) and '0' or '1')
-  set_raw(t,fx,band,1,1)
-  set_raw(t,fx,band,2,(kind=='eq' and (band==1 or band==2)) and 0.944824 or 1)
- end
- -- Disable any extra bands inherited from a user/default ReaEQ preset.
- local band=4
- while R.TrackFX_GetNamedConfigParm(t,fx,'BANDTYPE'..band) do
-  R.TrackFX_SetNamedConfigParm(t,fx,'BANDENABLED'..band,'0');band=band+1
-  if band>64 then break end
- end
- local freqs=kind=='eq' and {200,1000,3000,8000} or {20,20000,1000,3000}
- for b=0,3 do set_raw(t,fx,b,0,freqs[b+1]) end
- if kind=='filters' then
-  R.TrackFX_SetNamedConfigParm(t,fx,'BANDENABLED0','0')
-  R.TrackFX_SetNamedConfigParm(t,fx,'BANDENABLED1','0')
- end
- -- Reset inherited global gain, wet, bypass, and delta to a neutral state.
- for p=0,R.TrackFX_GetNumParams(t,fx)-1 do
-  local _,name=R.TrackFX_GetParamName(t,fx,p)
-  if name=='Global Gain' then R.TrackFX_SetParam(t,fx,p,1)
-  elseif name=='Wet' then R.TrackFX_SetParam(t,fx,p,1)
-  elseif name=='Bypass' or name=='Delta' then R.TrackFX_SetParam(t,fx,p,0) end
- end
- R.TrackFX_SetEnabled(t,fx,true)
- return fx
-end
-function M.enabled(t,kind)
- local fx=M.find(t,kind);return fx>=0 and R.TrackFX_GetEnabled(t,fx)
-end
-function M.toggle(t,kind)
- local fx=M.find(t,kind)
- if fx<0 then M.ensure(t,kind) else R.TrackFX_SetEnabled(t,fx,not R.TrackFX_GetEnabled(t,fx)) end
-end
-function M.bell(t,band)
- local fx=M.find(t,'eq');if fx<0 then return false end
- local _,kind=R.TrackFX_GetEQParam(t,fx,band*3);return kind==2
-end
-function M.toggle_bell(t,band)
- local fx=M.ensure(t,'eq');local bell=M.bell(t,band)
- R.TrackFX_SetNamedConfigParm(t,fx,'BANDTYPE'..band,tostring(bell and (band==0 and 0 or 1) or 8))
-end
-function M.read(t,kind,band,param,default)
- local fx=M.find(t,kind);if fx<0 then return default end
- local ok,str=R.TrackFX_GetFormattedParamValue(t,fx,band*3+param)
- if not ok then return default end
- local value=tonumber(str:match('[%+%-]?%d+%.?%d*'))
- if not value then return default end
- if param==0 and str:lower():find('khz',1,true) then value=value*1000 end
- if param==2 then
-  local a=2^(value/2);return 1/(a-1/a) -- ReaEQ octave bandwidth -> Q
- end
- return value
-end
-function M.write(t,kind,band,param,value)
- local fx=M.ensure(t,kind)
- local raw=value
- if param==1 then raw=10^(value/20)
- elseif param==2 then local u=1/(2*value);raw=2*math.log(u+math.sqrt(u*u+1))/math.log(2) end
- set_raw(t,fx,band,param,raw)
- if kind=='filters' then
-  local on=(band==0 and value>20.001) or (band==1 and value<19999)
-  R.TrackFX_SetNamedConfigParm(t,fx,'BANDENABLED'..band,on and '1' or '0')
- end
- R.TrackFX_EndParamEdit(t,fx,band*3+param)
-end
-function M.tracks(collapsed)
+function M.tracks(collapsed,allTracks)
  local list={}
  for i=0,R.CountTracks(0)-1 do
   local t=R.GetTrack(0,i)
+  if allTracks then allTracks[i+1]=t end
   local hidden=R.GetMediaTrackInfo_Value(t,'B_SHOWINMIXER')==0
   if collapsed then
    local parent=R.GetParentTrack(t)
@@ -147,13 +79,24 @@ function M.sends(t)
   local dest=R.GetTrackSendInfo_Value(t,0,i,'P_DESTTRACK')
   local src=R.GetTrackSendInfo_Value(t,0,i,'I_SRCCHAN')
   if valid(dest) and src~=-1 then
-   sends[#sends+1]={index=i,dest=dest,guid=R.GetTrackGUID(dest),name=M.name(dest),color=M.color(dest)}
+   sends[#sends+1]={index=i,dest=dest,src=src,guid=R.GetTrackGUID(dest),name=M.name(dest),color=M.color(dest)}
   end
  end
  return sends
 end
 function M.send_valid(t,send)
- return valid(t) and valid(send.dest) and R.GetTrackSendInfo_Value(t,0,send.index,'P_DESTTRACK')==send.dest
+ return valid(t) and valid(send.dest)
+  and R.GetTrackSendInfo_Value(t,0,send.index,'P_DESTTRACK')==send.dest
+  and (not send.src or R.GetTrackSendInfo_Value(t,0,send.index,'I_SRCCHAN')==send.src)
+end
+function M.send_pre(t,send)
+ local mode=R.GetTrackSendInfo_Value(t,0,send.index,'I_SENDMODE')
+ return mode==3 or mode==1 or mode==2
+end
+function M.toggle_send_pre(t,send)
+ if not M.send_valid(t,send) then return end
+ local mode=M.send_pre(t,send) and 0 or 3
+ R.SetTrackSendInfo_Value(t,0,send.index,'I_SENDMODE',mode)
 end
 function M.amp_db(v) return v<=0 and -90 or math.max(-90,20*math.log(v,10)) end
 function M.db_amp(db) return db<=-90 and 0 or 10^(db/20) end
@@ -168,12 +111,13 @@ function M.routing(t)
  return {main=R.GetMediaTrackInfo_Value(t,'B_MAINSEND')~=0,
  sends=R.GetTrackNumSends(t,0),receives=R.GetTrackNumSends(t,-1),hardware=R.GetTrackNumSends(t,1)}
 end
-function M.route_check(source,destination)
+function M.route_check(source,destination,sourcePair)
  if not valid(source) or not valid(destination) then return false,'Track Is No Longer Available' end
  if source==destination then return false,'Choose Another Channel' end
  if source==R.GetMasterTrack(0) or destination==R.GetMasterTrack(0) then return false,'Use The Master Routing Window' end
  for i=0,R.GetTrackNumSends(source,0)-1 do
-  if R.GetTrackSendInfo_Value(source,0,i,'P_DESTTRACK')==destination then return false,'Send Already Exists' end
+  if R.GetTrackSendInfo_Value(source,0,i,'P_DESTTRACK')==destination and
+   (not sourcePair or R.GetTrackSendInfo_Value(source,0,i,'I_SRCCHAN')==sourcePair) then return false,'Send Already Exists' end
  end
  local seen={}
  local function reaches(t)
@@ -200,6 +144,7 @@ function M.create_route(source,destination)
 end
 function M.open_routing(t)
  if not valid(t) then return end
+ if t==R.GetMasterTrack(0) then R.Main_OnCommand(42235,0);return end
  local selected={}
  for i=0,R.CountSelectedTracks2(0,true)-1 do selected[#selected+1]=R.GetSelectedTrack2(0,i,true) end
  R.SetOnlyTrackSelected(t)
@@ -207,9 +152,45 @@ function M.open_routing(t)
  R.SetTrackSelected(t,false)
  for _,track in ipairs(selected) do if valid(track) then R.SetTrackSelected(track,true) end end
 end
-local dir=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
 dofile(dir..'console.lua')(M,R)
+M.center_caption=dofile(dir..'button_center.lua')
 dofile(dir..'classic_fx.lua')(M,R,dir)
 dofile(dir..'modes.lua')(M,R)
-dofile(dir..'processing_stages.lua')(M,R)
+dofile(dir..'processing_stages.lua')(M,R,dir)
+dofile(dir..'drums.lua')(M,R,dir)
+dofile(dir..'splitter.lua')(M,R)
+
+-- Rendering is read-only. Resolve each insert once per visible track during
+-- that pass, including missing inserts (-1). Never retain indices for edits,
+-- the next frame, or a project switch. Sample each displayed control once per pass.
+local beginFrame,endFrame=M.begin_frame,M.end_frame
+function M.begin_frame()
+ beginFrame()
+ display={}
+end
+function M.end_frame()
+ display=nil
+ endFrame()
+end
+local function cacheLookup(name,makeKey,withRow)
+ local lookup=M[name]
+ M[name]=function(t,a,b)
+  if not display then return lookup(t,a,b)end
+  local row=display[t]
+  if not row then row={};display[t]=row end
+  local key=makeKey and makeKey(a,b) or name
+  local result=row[key]
+  if result==nil then result=lookup(t,a,b,withRow and row or nil);row[key]=result end
+  return result
+ end
+end
+for _,name in ipairs({'input4000_find','find80','abbey_find','atb_find','atb_comp_find','drum_fx','is_bus','is_effect','name','plugins_enabled','plugin_lamp'})do
+ cacheLookup(name)
+end
+cacheLookup('read80',function(p)return '80control:'..p end)
+cacheLookup('dyn_read',function(p)return 'dyn:'..p end)
+cacheLookup('bell',function(p)return 'shape:'..p end)
+cacheLookup('classic_find',function(id)return 'classic:'..id end)
+cacheLookup('stage_find',function(mode,kind)return mode..':'..kind end,true)
+cacheLookup('find',function(kind)return 'strip:'..kind end)
 return M

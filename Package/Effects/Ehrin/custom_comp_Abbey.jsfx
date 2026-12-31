@@ -1,0 +1,217 @@
+desc:Console Comp - Abbey
+// Generated from abbey_channel.jsfx by tools/custom_modules.py
+slider1:0<0,1,1{Stereo,Mono}>-Input
+slider2:0<-12,4,0.1>-Spread (dB)
+slider3:0<-12,12,0.1>-Input Gain (dB)
+slider4:0<0,1,1{Compress,Limit}>-Dynamics
+slider5:0<0,100,1>-Hold
+slider6:1<1,6,1>-Recovery
+slider7:0<-10,10,2>-Treble (dB)
+slider8:0<-10,10,2>-Bass (dB)
+
+slider9:0<0,64,0.000001>-Input Peak
+slider10:0<0,1,1{Channel,Meter Only}>-Abbey Mode
+slider11:0<0,64,0.000001>-Left Input Peak
+slider12:0<0,64,0.000001>-Right Input Peak
+
+slider13:0<0,80,.01>-Gain Reduction (dB)
+slider14:0<0,126,1>-Console detector pair offset
+options:want_all_kb
+import console_entry.jsfx-inc
+filename:0,custom_comp_Abbey.png
+@init
+smooth=1-exp(-1/(0.005*srate));
+gainDB=0; wet=0; detector=0; peakAge=0;
+// The release constants describe the return towards the resting control voltage.
+holdSamples=max(1,floor(srate*0.001+.5));
+attack=1-exp(-1/(srate*0.001));
+@slider
+// Voltage reference 1.5 V / 13.875 V. Hold limits available gain.
+crossDB=20*log10(1.5/13.875);
+ceiling=13.5-33.5*slider5/100;
+seconds=slider6==1 ? 0.1 : slider6==2 ? 0.25 : slider6==3 ? 0.5 : slider6==4 ? 1 : slider6==5 ? 2 : 5;
+release=1-exp(-1/(srate*seconds));
+
+enabled=1;
+feedback=slider4<0.5 ? 1 : 6;
+@sample
+key_pair=slider14;
+key_on=key_pair>=2 && key_pair+1<num_ch;
+key_l=spl0; key_r=spl1;
+key_on ? (
+ key_l=spl(key_pair); key_r=spl(key_pair+1);
+ spl(key_pair)=0; spl(key_pair+1)=0;
+);
+slider10<0.5 ? (
+l=spl0; r=spl1;
+// Ganged diode gain stage. Rectify the larger *output* of the two channels.
+// The static feedback factor R-1 gives a closed-loop slope of 1/R.
+wet+=smooth*(enabled-wet);
+mult=10^(gainDB/20);
+rectified=(key_on ? max(abs(key_l),abs(key_r)) : max(abs(l),abs(r)))*mult;
+rectified>=detector ? (detector=rectified; peakAge=0;) : (
+ peakAge+=1;
+ peakAge>=holdSamples ? detector=rectified;
+);
+outDB=20*log10(max(0.000000001,detector));
+target=min(ceiling,max(-22,feedback*(crossDB-outDB)));
+enabled ? (
+ // Scale loop integration by its local feedback to preserve timing.
+ errorDB=target-gainDB;
+ speed=errorDB<0 ? attack : release;
+ gainDB+=speed*errorDB/(target==ceiling || target==-22 ? 1 : 1+feedback);
+) : gainDB+=smooth*(0-gainDB);
+// Use the midpoint control voltage over this integration interval.
+vca=1+wet*(sqrt(mult*10^(gainDB/20))-1);
+l*=vca; r*=vca;
+
+spl0=l; spl1=r;
+);
+
+slider13=max(0,min(80,-gainDB));
+@gfx 420 429
+cp_width=420; cp_height=404;
+// Shared panel code, in panel coordinates. No DSP buffers or audio state.
+function cp_hit(n,x,y,w,h) (
+  abs(cp_mx-x)<=w && abs(cp_my-y)<=h ? cp_hover=n;
+);
+function cp_change(n,v) (
+  slider(n)!=v ? (
+    slider(n)=v;
+    slider_automate(2^(n-1));
+  );
+);
+function cp_control(n,kind,lo,hi,step,def,x,y,r) local(amount,v,delta,finish) (
+  cp_hover==n && !cp_active && (cp_press || mouse_wheel) ? (
+    v=slider(n);
+    mouse_wheel ? (
+      v+=sign(mouse_wheel)*max(step,(hi-lo)/(cp_fine?1000:100));
+      mouse_wheel=0; finish=1;
+    ) : kind==1 ? (
+      v=v>=hi ? lo : v+step; finish=1;
+    ) : kind==4 ? (
+      v=cp_mx<x ? lo : hi; finish=1;
+    ) : kind==5 ? (
+      v=(mouse_cap&8) ? hi : 3-floor((cp_my-y+86)/43); finish=1;
+    ) : kind==6 ? (
+      v=floor((cp_mx-x+96)/24); finish=1;
+    ) : (
+      ce_double(-n) ? (
+        v=def; finish=1;
+      ) : (
+        cp_active=n; cp_raw=v;
+      );
+    );
+    cp_change(n,min(hi,max(lo,lo+floor((v-lo)/step+0.5)*step)));
+    finish ? slider_automate(2^(n-1),1);
+  );
+  cp_active==n && !cp_press ? (
+    delta=kind==2 ? cp_dx/(2*r) : kind==3 ? cp_dy/(2*r) : (cp_dy+cp_dx)*cp_scale/200;
+    delta!=0 ? (
+      ce_last=0;
+      cp_raw=min(hi,max(lo,cp_raw+delta*(hi-lo)*(cp_fine?0.15:1)));
+      cp_change(n,min(hi,max(lo,lo+floor((cp_raw-lo)/step+0.5)*step)));
+    );
+  );
+  min(1,max(0,(slider(n)-lo)/(hi-lo)));
+);
+function cp_tile(sx,sy,w,h,x,y,a) (
+  gfx_blit(0,1,a,sx,sy,w,h,cp_x+(x-w/2)*cp_scale,cp_y+(y-h/2)*cp_scale,w*cp_scale,h*cp_scale);
+);
+function cp_line(x,y,u,v) (
+  gfx_line(cp_x+x*cp_scale,cp_y+y*cp_scale,cp_x+u*cp_scale,cp_y+v*cp_scale,1);
+);
+function cp_meter(x,y,w,h,db) local(a,t) (
+  db=max(0,db);
+  t=db<3 ? db : db<7 ? 3+(db-3)/2 : db<10 ? 5+(db-7)/3 : 6+min(2,(db-10)/5);
+  a=.56-.14*t;
+  gfx_set(.13,.09,.06,1);
+  cp_line(x,y+h*.34,x+w*.77*sin(a),y+h*(.42+(74-154*cos(a))/110));
+);
+function cp_dot(x,y,r) (
+  gfx_circle(cp_x+x*cp_scale,cp_y+y*cp_scale,r*cp_scale,1,1);
+);
+function cp_bar(x,y,count,pitch,vertical,db) local(j) (
+  j=0;
+  loop(min(count,max(0,floor(db/2+.5))),
+    gfx_set(1,.3,.1,1);
+    cp_dot(x+(!vertical)*j*pitch,y+vertical*j*pitch,3.7);
+    j+=1;
+  );
+);
+function cp_fader(x,n) local(j) (
+  gfx_set(.88,.89,.88,1);
+  gfx_x=cp_x+(x-43)*cp_scale;gfx_y=cp_y+550*cp_scale;
+  gfx_setfont(2,"Arial",max(10,17*cp_scale));
+  gfx_printf(n==3 ? "%.1f dBFS" : "%.1f dB",slider(n));
+  ce_field(100+n,n,cp_x+(x-47)*cp_scale,cp_y+546*cp_scale,98*cp_scale,26*cp_scale,n==1?0:-48,n==1?48:0,.1,1,0);
+  j=0;
+  loop(min(24,max(0,floor(slider(n+3)/2+.5))),
+    gfx_set(n==1?.46:1,n==1?.89:n==2?.73:.55,n==1?.77:.44,1);
+    gfx_rect(cp_x+(x+48)*cp_scale,cp_y+(152+(n==1?23-j:j)*15.4)*cp_scale,12*cp_scale,12*cp_scale);
+    j+=1;
+  );
+);
+// Retain the panel when input, automation, and visible meters are idle.
+gfx_clear=-1;
+ce_begin();
+cp_clock=time_precise();
+ce_was || !cp_painted || cp_clock-cp_painted>=.5 || gfx_w!=cp_w || gfx_h!=cp_h ||
+ mouse_x!=cp_px || mouse_y!=cp_py || mouse_cap || mouse_wheel || cp_down || cp_active ||
+ cp_old_slider4!==slider4 ||
+ cp_old_slider5!==slider5 ||
+ cp_old_slider6!==slider6 ? (
+ cp_w=gfx_w; cp_h=gfx_h; cp_painted=cp_clock;
+ cp_old_slider4=slider4;
+ cp_old_slider5=slider5;
+ cp_old_slider6=slider6;
+cp_scale=max(.001,min(gfx_w/cp_width,(gfx_h-25)/cp_height));
+cp_x=(gfx_w-cp_width*cp_scale)/2;
+cp_y=max(0,(gfx_h-25-cp_height*cp_scale)/2);
+cp_mx=(mouse_x-cp_x)/cp_scale;
+cp_my=(mouse_y-cp_y)/cp_scale;
+cp_dx=(mouse_x-cp_px)/cp_scale; cp_dy=(cp_py-mouse_y)/cp_scale;
+cp_px=mouse_x; cp_py=mouse_y;
+cp_hover=0; cp_press=(mouse_cap&1) && !cp_down;
+cp_down=mouse_cap&1; cp_fine=mouse_cap&8;
+!cp_down && cp_active ? (slider_automate(2^(cp_active-1),1); cp_active=0;);
+gfx_set(.075,.08,.09,1); gfx_rect(0,0,gfx_w,gfx_h);
+gfx_getimgdim(0,cp_iw,cp_ih);
+
+cp_iw>0 ? (
+gfx_blit(0,1,0,0,0,420,404,cp_x,cp_y,420*cp_scale,404*cp_scale);
+cp_hit(4,210,141,40,40);
+cp_hit(5,111,288,55,55);
+cp_hit(6,306,288,55,55);
+cp_f=cp_control(4,0,0,1,1,0,210,141,40);
+cp_tile(2,410,94,94,210,141,(cp_f-.5)*4.65);
+cp_f=cp_control(5,0,0,100,1,0,111,288,55);
+cp_tile(100,410,128,128,111,288,(cp_f-.5)*4.65);
+cp_f=cp_control(6,0,1,6,1,1,306,288,55);
+cp_tile(232,410,128,128,306,288,(cp_f-.5)*4.65);
+cp_hover && !ce_edit ? cp_pin=cp_hover; cp_read=cp_active?cp_active:cp_pin; gfx_setfont(1,"Arial",14);gfx_set(.89,.9,.9,1);gfx_x=10;gfx_y=gfx_h-20;
+!cp_read ? gfx_drawstr("Shift: Fine    /    Double-Click Knob Or Fader To Reset, Value To Edit");
+cp_read==4 ? (
+gfx_drawstr("Dynamics    ");
+slider4==0.0 ? gfx_drawstr("Compress");
+slider4==1.0 ? gfx_drawstr("Limit");
+ce_found=0;
+ce_option(4,0.0,"Compress");
+ce_option(4,1.0,"Limit");
+ce_field(4,4,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+cp_read==5 ? (
+gfx_printf("Hold    %.2f",slider5);
+ce_field(5,5,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,100,1,1,0);
+);
+cp_read==6 ? (
+gfx_printf("Recovery    %.2f",slider6);
+ce_field(6,6,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,1,6,1,1,0);
+);
+ce_end();
+) : (gfx_set(1,.7,.4,1);gfx_x=10;gfx_y=10;gfx_drawstr("Panel Missing - Reinstall Console");
+!cp_fallback ? slider_show(slider4,1);
+!cp_fallback ? slider_show(slider5,1);
+!cp_fallback ? slider_show(slider6,1);
+cp_fallback=1;);
+);

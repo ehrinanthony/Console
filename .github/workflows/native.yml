@@ -1,0 +1,64 @@
+name: Console Native
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, target: windows}
+          - {os: ubuntu-22.04, target: linux}
+          - {os: macos-15, target: macos}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: free-audio/clap
+          ref: 69a69252fdd6ac1d06e246d9a04c0a89d9607a17
+          path: .cache/clap-sdk
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: justinfrankel/WDL
+          ref: 5b46da575f5c35f022b56df36deffa8809a130ce
+          path: .cache/fxwdl
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: nothings/stb
+          ref: 21866938dc8288aec83f31bb02e655a0d3847cd7
+          path: .cache/stb
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6
+      - if: runner.os == 'Windows'
+        run: python -m pip install --target .cache/zigtest ziglang==0.14.1
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang libx11-dev xvfb xauth
+      - run: python -X utf8 native-platform/build.py
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a python -X utf8 native-platform/smoke.py
+      - if: runner.os != 'Linux'
+        run: python -X utf8 native-platform/smoke.py
+      - run: python -X utf8 native-platform/package.py
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          unzip -q dist/Console-*-Native-*.zip -d "$RUNNER_TEMP/unpacked"
+          export REAPER_RESOURCE_PATH="$RUNNER_TEMP/REAPER" CONSOLE_CLAP_PATH="$RUNNER_TEMP/CLAP"
+          bash "$RUNNER_TEMP/unpacked/Install Console.sh"
+          test -e "$CONSOLE_CLAP_PATH/ConsoleFX.clap"
+          test -e "$CONSOLE_CLAP_PATH/ConsoleTape.clap"
+          test -f "$REAPER_RESOURCE_PATH/Scripts/Ehrin Stage Mixer/tape_engine.lua"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Console-${{ matrix.target }}
+          path: dist/Console-*-Native-*.zip
+          if-no-files-found: error

@@ -1,0 +1,86 @@
+desc:Console Filters - Sine Kick
+// Shadow Big Bottom standalone gate. The dry source is optional after detection.
+slider1:45<20,150,1>-Frequency (Hz)
+slider2:35<0,1000,1>-Hold (ms)
+slider3:100<5,1000,1>-Release (ms)
+slider4:-6<-60,0,0.1>-Level (dB)
+slider5:-30<-80,0,0.1>-Threshold (dB)
+slider6:0<0,1,1{Off,On}>-Audition
+slider7:0<0,126,1>-Console detector pair offset
+slider8:0<0,3,1{Sine,Square,Sawtooth,Triangle}>-Waveform
+slider9:1<0,1,1{Off,On}>-Source
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+// Shadow Channel harmonic limits. The default sine retains its original phase and level.
+function oscillator(ph,f,mode) local(h,limit,v,si,co,a,b,next) (
+ mode==0 ? sin(ph) : (
+  limit=min(127,floor(.45*srate/max(20,f)));
+  si=sin(ph);co=2*cos(ph);a=0;b=si;v=0;h=1;
+  loop(limit,
+   mode==2 || (h&1) ? v+=b*(mode==3 ? (h%4==1 ? 1 : -1)/(h*h) : 1/h);
+   next=co*b-a;a=b;b=next;h+=1;
+  );
+  v*(mode==1 ? 4/$pi : mode==2 ? -2/$pi : 8/($pi*$pi));
+ );
+);
+slider6=0;
+da=exp(-5000/srate); dr=exp(-1/(.012*srate));
+attack=exp(-2000/srate); smooth=1-exp(-200/srate);
+hz=slider1; level=10^(slider4/20);
+function panel_config() (
+threshold=10^(slider5/20); lower=threshold*10^(-3/20);
+hold=slider2*srate*.001; rel=exp(-1000/(srate*slider3));
+target=10^(slider4/20);
+);
+@slider
+panel_config();
+@block
+ui_dirty ? (ui_dirty=0;panel_config(););
+@sample
+peak=max(abs(spl0),abs(spl1));
+a=peak>det ? da : dr;
+det=peak+a*(det-peak);
+det>=threshold ? (
+  !above && !slider6 && env<=0.000001 ? phase=0;
+  above=gate=1; left=hold;
+) : det<lower ? (above=0; left>0 ? left-=1 : gate=0;);
+on=gate || slider6;
+env=on ? 1+attack*(env-1) : rel*env;
+hz+=smooth*(slider1-hz); level+=smooth*(target-level);
+tone=oscillator(phase,hz,slider8)*env*level;
+phase+=2*$pi*hz/srate; phase>=2*$pi ? phase-=2*$pi;
+pair=slider7;
+out_l=out_r=tone;
+slider9>=0.5 ? (out_l+=spl0; out_r+=spl1;);
+pair>=2 && pair+1<num_ch ? (
+  spl(pair)=out_l; spl(pair+1)=out_r;
+) : pair==0 ? (spl0=out_l; spl1=out_r;);
+
+@gfx 900 480
+ui_start(900,480,"Sine Kick",0x55ade6);
+box(18,54,864,174,0x16191d);
+ui_i=0;loop(9,stroke(42+102*ui_i,89,42+102*ui_i,211,ui_grid);ui_i+=1;);
+ui_i=0;loop(5,stroke(42,90+30*ui_i,858,90+30*ui_i,ui_grid);ui_i+=1;);
+label(32,60,148,24,"Tone Envelope",1,ui_accent);
+sprintf(#ui_s,"%.0f ms",slider2+slider3*4);label(736,60,132,24,#ui_s,1,ui_dim);
+ui_i=0;loop(816,
+ ui_t=(slider2+slider3*4)*ui_i/816;
+ ui_a=58*exp(-max(0,ui_t-slider2)/slider3);
+ ui_b=ui_a*oscillator(.002*$pi*slider1*ui_t,slider1,slider8);
+ ui_i ? stroke(41+ui_i,150-ui_prevamp,42+ui_i,150-ui_b,ui_accent);
+ ui_prevamp=ui_b;ui_i+=1;
+);
+key(754,281,112,42,"Source",slider9>=0.5) ? put(9,1-slider9);
+key(754,333,112,42,"Audition",slider6) ? put(6,1-slider6);
+dial(1,90,328,45,"Frequency","%.0f Hz",20,150,1,1,45);
+dial(5,235,328,45,"Threshold","%.1f dB",-80,0,0.1,0,-30);
+dial(2,380,328,45,"Hold","%.0f ms",0,1000,1,0,35);
+dial(3,525,328,45,"Release","%.0f ms",5,1000,1,1,100);
+dial(4,670,328,45,"Level","%.1f dB",-60,0,0.1,0,-6);
+key(80,423,180,38,"Sine",slider8==0) ? put(8,0);
+key(266,423,180,38,"Square",slider8==1) ? put(8,1);
+key(452,423,180,38,"Sawtooth",slider8==2) ? put(8,2);
+key(638,423,180,38,"Triangle",slider8==3) ? put(8,3);
+ui_end();

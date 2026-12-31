@@ -1,0 +1,54 @@
+
+// Shared stereo control signal. Keep all three paths warm for mode changes.
+fast=1-exp(-1/(0.00035*srate));
+slow=1-exp(-1/(0.019*srate));
+tail=1-exp(-1/(0.155*srate));
+smooth=1-exp(-1/(0.002*srate));
+function detect(x) instance(peak body release) (
+ peak+=(x>peak ? fast : slow)*(x-peak);
+ body+=slow*(x-body);
+ release+=(x>release ? slow : tail)*(x-release);
+);
+function level() instance(peak) (peak;);
+function transient() instance(peak body) (
+ max(0,min(1,1.35*(peak-body)/(peak+0.00000001)));
+);
+function decay() instance(peak body release) (
+ min(1,max(0,(release-peak)*1.8/(release+0.00000001))+
+  0.32*body/(peak+body+0.00000001));
+);
+@slider
+steps=ready ? ramp : 1;
+shelf(0,slider2,slider1,1);
+shelf(20,slider4,slider3,0);
+fa=1-exp(-2*$pi*slider2/srate);
+fs=1-exp(-2*$pi*slider4/srate);
+!ready ? (
+ ca=fa; cs=fs; atk=slider1; sus=slider3;
+ dual=slider5==1; eqmix=slider5==2; ag=slider6;
+ ready=1;
+);
+@sample
+steps>0 ? (stepcoef(0); stepcoef(20); steps-=1;);
+ca+=smooth*(fa-ca); cs+=smooth*(fs-cs);
+dual+=smooth*((slider5==1)-dual); eqmix+=smooth*((slider5==2)-eqmix);
+atk+=smooth*(slider1-atk); sus+=smooth*(slider3-sus); ag+=smooth*(slider6-ag);
+// Complementary one-pole splits, normalized at the high end.
+al+=ca*(spl0-al); ar+=ca*(spl1-ar);
+hl=(spl0-al)*(1-ca/2)/(1-ca); hr=(spl1-ar)*(1-ca/2)/(1-ca);
+sl+=cs*(spl0-sl); sr+=cs*(spl1-sr);
+attack.detect(max(abs(hl),abs(hr)));
+low.detect(max(abs(sl),abs(sr)));
+full.detect(max(abs(spl0),abs(spl1)));
+// Full Range Freq A de-emphasizes bass relative to broadband level.
+onset=attack.transient();
+weighted=onset*min(1,attack.level()/(full.level()+0.00000001));
+boost=exp(db*atk*onset);
+bodygain=exp(db*sus*low.decay()*(1-onset));
+wide=exp(db*(atk*weighted+sus*full.decay()*(1-weighted)-ag*max(0,atk)*0.48));
+dl=spl0+hl*(boost-1)+sl*(bodygain-1);
+dr=spl1+hr*(boost-1)+sr*(bodygain-1);
+el=filter(20,30,filter(0,10,spl0));
+er=filter(20,34,filter(0,14,spl1));
+spl0=(1-eqmix)*((1-dual)*wide*spl0+dual*dl)+eqmix*el;
+spl1=(1-eqmix)*((1-dual)*wide*spl1+dual*dr)+eqmix*er;

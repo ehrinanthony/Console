@@ -1,0 +1,91 @@
+@init
+// StageAmp VintageFlanger, delayed branch only. Each channel has its own
+// 512 bucket register, clock remainder, feedback path and decimator.
+function soft(x,rail) local(e) (
+  e=exp(2*min(20,max(-20,x/rail)));
+  rail*(e-1)/(e+1);
+);
+function low(x,k) instance(z) (z+=(x-z)*k;);
+function high(x,k) instance(z) (z+=(x-z)*k; x-z;);
+function rc(seconds) (1/(1+rate*seconds););
+function greyClip(x) instance(history,d) local(target,ep,en,di,slope,delta,n) (
+  target=x/100000+cap*history;
+  n=0;
+  while(
+    ep=exp(min(40,max(-40,d/.045)));
+    en=1/ep;
+    di=.00000000252*(ep-en);
+    slope=.00000000252*(ep+en)/.045;
+    delta=(g*d+series*di-target)/(g+series*slope);
+    d-=max(-.2,min(.2,delta));
+    n+=1;
+    abs(delta)>.000000001 && n<24;
+  );
+  history=min(12,max(-12,d+27000*di));
+);
+function setup(isMistress) local(i,t,h,sum) (
+  mistress=isMistress;
+  os=8; rate=os*srate;
+  cap=.0000000001*rate; g=1/100000+cap; series=1+g*27000;
+  inputK=rc(.0471); boostK=rc(.000033);
+  feedK=rc(mistress ? .0047 : .0018);
+  preK=rc(mistress ? .000022 : .00001);
+  out1=rc(mistress ? .000022 : .000051);
+  out2=rc(mistress ? .000022 : .00000792);
+  deK=rc(.00033); dcK=rc(mistress ? .01 : .22);
+  smooth=1-exp(-100/srate); first=1;
+  // Symmetric Blackman-windowed sinc for the 8x downsampler.
+  coeff=2048; i=sum=0;
+  loop(129,
+    t=i-128;
+    h=t==0 ? .1075 : sin($pi*.1075*t)/($pi*t);
+    coeff[i]=h*(.42-.5*cos($pi*i/128)+.08*cos($pi*i/64));
+    sum+=coeff[i]*(i==128 ? 1 : 2);
+    i+=1;
+  );
+  i=0; loop(129,coeff[i]/=sum; i+=1;);
+);
+function process(x,base) instance(prev,hp,boost,fb,feedback,clip,pre1,pre2,clockPhase,held,index,last,post1,post2,de,dc,wr)
+  local(k,clean,driven,events,e,u,y,z,ring,i,p,q) (
+  ring=base+512; k=0;
+  loop(os,
+    k+=1;
+    clean=hp.high(prev+(x-prev)*k/os,inputK);
+    !mistress ? clean+=10*boost.high(clean,boostK);
+    driven=clean+regen*fb.high(feedback,feedK);
+    driven=mistress ? soft(driven,2.2) : clip.greyClip(driven);
+    driven=pre2.low(pre1.low(driven,preK),preK);
+    events=floor(clockPhase+increment);
+    e=0;
+    loop(events,
+      e+=1;
+      u=(e-clockPhase)/increment;
+      held=base[index];
+      base[index]=soft(last+(driven-last)*u,1.8);
+      index=(index+1)&511;
+    );
+    clockPhase+=increment-events; last=driven;
+    feedback=post2.low(post1.low(held,out1),out2);
+    y=feedback;
+    !mistress ? (z=de.low(y,deK); y=z+(y-z)/11;);
+    ring[wr]=dc.high(y,dcK);
+    wr=(wr+1)&511;
+  );
+  prev=x;
+  p=wr-1; q=p-256; i=y=0;
+  loop(128,
+    y+=coeff[i]*(ring[p&511]+ring[q&511]);
+    p-=1; q+=1; i+=1;
+  );
+  y+coeff[128]*ring[p&511];
+);
+function follow(target) instance(z) (
+  first ? z=target : z+=smooth*(target-z);
+  z;
+);
+function sweep(target,feedback) (
+  first=0;
+  control=target;
+  regen=feedback;
+  increment=512/(rate*(mistress ? .00035*24^control : .0004*32^control));
+);

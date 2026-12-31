@@ -1,0 +1,143 @@
+@init
+// Console standalone faceplates. All editor state lives outside the audio path.
+function cf_color(rgb,alpha) (
+  gfx_set(((rgb>>16)&255)/255,((rgb>>8)&255)/255,(rgb&255)/255,alpha);
+);
+function cf_box(x,y,w,h,col) (
+  cf_color(col,1); gfx_rect(cf_x+x*cf_z,cf_y+y*cf_z,w*cf_z,h*cf_z);
+);
+function cf_disc(x,y,r,col) (
+  cf_color(col,1);gfx_circle(cf_x+x*cf_z,cf_y+y*cf_z,r*cf_z,1,1);
+);
+function cf_line(x,y,u,v,col) (
+  cf_color(col,1);gfx_line(cf_x+x*cf_z,cf_y+y*cf_z,cf_x+u*cf_z,cf_y+v*cf_z,1);
+);
+function cf_text(txt,x,y,w,size,col) local(tw,th,sz) (
+  sz=max(7,floor(size*cf_z));
+  gfx_setfont(1,"Arial",sz,'b');
+  gfx_measurestr(txt,tw,th);
+  tw>w*cf_z ? gfx_setfont(1,"Arial",max(6,floor(sz*w*cf_z/tw)),'b');
+  cf_color(col,1);
+  gfx_x=cf_x+(x-w/2)*cf_z;gfx_y=cf_y+(y-size)*cf_z;
+  gfx_drawstr(txt,5,gfx_x+w*cf_z,gfx_y+2*size*cf_z);
+);
+function cf_inside(x,y,w,h) (
+  cf_mx>=x && cf_my>=y && cf_mx<x+w && cf_my<y+h;
+);
+function cf_screw(x,y) (
+  cf_disc(x,y,6,0x0a0b0b);cf_disc(x,y-0.6,4.7,0x878785);
+  cf_line(x-3,y+2,x+3,y-2,0x18191a);
+);
+function cf_begin(w,h,title,group,plate,accent,pages) local(i) (
+  cf_w=w;cf_h=h;cf_z=max(0.01,min(gfx_w/w,gfx_h/h));
+  cf_x=(gfx_w-w*cf_z)*0.5;cf_y=(gfx_h-h*cf_z)*0.5;
+  cf_mx=(mouse_x-cf_x)/cf_z;cf_my=(mouse_y-cf_y)/cf_z;
+  cf_down=mouse_cap&1;cf_press=cf_down && !cf_prev;
+  cf_accent=accent;cf_ink=0xeeeae0;
+  cf_color(0x101112,1);gfx_rect(0,0,gfx_w,gfx_h);
+  cf_box(1,1,w-2,h-2,plate);
+  i=0;loop(35,cf_color(0x000000,i*0.006);gfx_rect(cf_x+cf_z,cf_y+(1+i*(h-2)/35)*cf_z,(w-2)*cf_z,(h-2)*cf_z/35);i+=1;);
+  cf_box(1,1,w-2,2,0x797875);cf_box(1,3,w-2,49,0x1b1c1e);
+  cf_box(1,51,w-2,2,accent);
+  cf_text(title,w/2,26,w-190,24,cf_ink);
+  cf_text("CONSOLE",55,27,80,13,accent);
+  cf_text(group,w-56,27,83,12,0xc6c8cb);
+  cf_screw(14,69);cf_screw(w-14,69);
+  cf_screw(14,h-16);cf_screw(w-14,h-16);
+  cf_box(28,h-33,w-56,1,0x161617);
+  pages>1 ? (
+    i=0;loop(pages,
+      cf_box(w/2+(i-pages/2)*80+2,h-29,76,24,i==cf_page?accent:0x151618);
+      pages==3 && (!strcmp(title,"SMC 2BM") || !strcmp(title,"1973")) ?
+        strcpy(#cf_tab,i==0?"Low":i==1?"Mid":"High") : sprintf(#cf_tab,"Page %d",i+1);
+      cf_text(#cf_tab,w/2+(i-pages/2)*80+40,h-17,73,13,i==cf_page?0x101112:cf_ink);
+      cf_press && cf_inside(w/2+(i-pages/2)*80,h-29,80,24) ? cf_page=i;
+      i+=1;
+    );
+  ) : cf_text("Drag   /   Shift For Fine Control   /   Double-Click To Reset",w/2,h-16,w-64,12,0xc4c2bd);
+);
+function cf_meter(x,y,w,gr,caption) local(i,ang) (
+  cf_box(x-w/2-4,y-4,w+8,54,0x101112);
+  cf_box(x-w/2,y,w,46,0xe4d6b3);
+  i=0;loop(21,
+    cf_box(x+w*.43-i*w*.043,y+6,1,i%5==0?10:5,i>14?0xb53620:0x392c23);
+    i%5==0 ? (sprintf(#cf_tick,"%d",i);cf_text(#cf_tick,x+w*.43-i*w*.043,y+23,24,11,0x322820););
+    i+=1;
+  );
+  cf_text(caption,x,y+38,w-8,11,0x442d22);
+  cf_line(x,y+45,x+w*.43-min(20,max(0,gr))*w*.043,y+3,0x9c2015);
+);
+function cf_set(n,value,finish) (
+  slider(n)=value;
+  sliderchange(2^(n-1));
+  slider_automate(2^(n-1),finish);
+);
+function cf_knob(n,x,y,w,r,label,lo,hi,step,def,choices,cap) local(v,f,hot,start,idx,i,stop,ang,dx,dy,delta,nextv,mask,menu,stamp,loglaw) (
+  v=slider(n);mask=2^(n-1);
+  loglaw=lo>0 && hi>=lo*20 && !strlen(choices);
+  f=loglaw ? log(max(lo,v)/lo)/log(hi/lo) : (v-lo)/(hi-lo);
+  hot=cf_inside(x-w*.49,y-r-26,w*.98,2*r+58);
+  hot && cf_press ? (
+    stamp=time_precise();
+    cf_last==n && stamp-cf_when<.32 ? (
+      cf_set(n,def,1);cf_last=0;
+    ) : (
+      cf_last=n;cf_when=stamp;
+      strlen(choices) && hi-lo==step ? cf_set(n,v==hi?lo:hi,1) : strlen(choices) ? (
+        gfx_x=mouse_x;gfx_y=mouse_y;
+        menu=gfx_showmenu(choices);
+        menu>0 ? cf_set(n,min(hi,lo+(menu-1)*step),1);
+      ) : (cf_drag=n;cf_origin=cf_my;cf_pos=f;);
+    );
+  );
+  cf_drag==n && cf_down ? (
+    delta=(cf_origin-cf_my)*(mouse_cap&8 ? .0005 : .005);
+    cf_pos=min(1,max(0,cf_pos+delta));cf_origin=cf_my;
+    nextv=loglaw?lo*exp(log(hi/lo)*cf_pos):lo+cf_pos*(hi-lo);
+    step>0 ? nextv=lo+step*floor((nextv-lo)/step+.5);
+    nextv=min(hi,max(lo,nextv));
+    nextv!=v ? cf_set(n,nextv,0);
+  );
+  hot && mouse_wheel!=0 ? (
+    delta=max(step,(hi-lo)*(mouse_cap&8?.001:.01));
+    nextv=v+sign(mouse_wheel)*delta;
+    step>0 ? nextv=lo+step*floor((nextv-lo)/step+.5);
+    cf_set(n,min(hi,max(lo,nextv)),1);mouse_wheel=0;
+  );
+  v=slider(n);
+  f=loglaw ? log(max(lo,v)/lo)/log(hi/lo) : (v-lo)/(hi-lo);
+  cf_text(label,x,y-r-19,w-5,14,cf_ink);
+  strlen(choices) ? (
+    idx=floor((v-lo)/step+.5);start=0;stop=0;i=0;
+    loop(strlen(choices),
+      str_getchar(choices,i)==124 ? (idx>0 ? start=i+1;idx-=1;) : idx==0 ? stop=i+1;
+      i+=1;
+    );
+    strcpy_substr(#cf_val,choices,start,max(0,stop-start));
+  ) : sprintf(#cf_val,"%.4g",v);
+  strlen(choices) && hi-lo==step ? (
+    cf_box(x-w*.37,y-17,w*.74,34,0x101112);
+    cf_box(x-w*.37+2,y-15,w*.74-4,30,v==hi?cf_accent:0x464749);
+    cf_text(#cf_val,x,y,w*.7,15,v==hi?0x121314:cf_ink);
+  ) : (
+    i=0;loop(11,
+      ang=(i/10-.5)*4.71;dx=sin(ang);dy=-cos(ang);
+      cf_line(x+(r+4)*dx,y+(r+4)*dy,x+(r+9)*dx,y+(r+9)*dy,0xd5d1c8);i+=1;
+    );
+    cf_disc(x,y+2,r+2,0x101112);
+    cf_disc(x,y-1,r,0x999890);
+    cf_disc(x,y,r-1,0x141517);
+    cf_disc(x,y,r-4,cap);
+    cf_color(0xffffff,.11);gfx_circle(cf_x+x*cf_z,cf_y+(y-2)*cf_z,(r-7)*cf_z,1,1);
+    ang=(min(1,max(0,f))-.5)*4.71;dx=sin(ang);dy=-cos(ang);
+    i=-1;loop(3,
+      cf_line(x+i*dy+dx*r*.23,y-i*dx+dy*r*.23,x+i*dy+dx*(r-1),y-i*dx+dy*(r-1),0xfff5dc);i+=1;
+    );
+    cf_box(x-w*.4,y+r+10,w*.8,21,0x141517);
+    cf_text(#cf_val,x,y+r+20,w*.76,14,hot || cf_drag==n?0xffffff:cf_accent);
+  );
+);
+function cf_end() (
+  !cf_down && cf_drag>0 ? (slider_automate(2^(cf_drag-1),1);cf_drag=0;);
+  cf_prev=cf_down;
+);

@@ -38,7 +38,7 @@ local function test()
    assert(R.TrackFX_GetParam(t,E.stage_find(t,mode,'filters'),0)==1,mode..' filter target')
    R.TrackFX_SetEnabled(t,E.stage_find(t,mode,'filters'),false)
    switch(t,'610');switch(t,mode)
-   assert(not R.TrackFX_GetEnabled(t,E.stage_find(t,mode,'filters')),mode..' filter bypass recall')
+   assert(R.TrackFX_GetEnabled(t,E.stage_find(t,mode,'filters')),mode..' incoming filter host bypass')
    local count=R.TrackFX_GetCount(t);switch(t,mode);assert(R.TrackFX_GetCount(t)==count,'Duplicate stages')
    -- Once created, moving a stage manually is respected.
    R.TrackFX_CopyToTrack(t,E.stage_find(t,mode,'filters'),t,count-1,true)
@@ -63,6 +63,8 @@ local function test()
   local file=mode=='80' and 'Ehrin/console80_channel.jsfx' or 'Ehrin Classics/'..E.classics[mode][1]..'.jsfx'
   local f=R.TrackFX_AddByName(tr,'JS: '..file,false,-1)
   if mode~='80'then R.TrackFX_SetNamedConfigParm(tr,f,'renamed_name','Console / '..E.classics[mode][1])end
+  -- A same-mode migration preserves an existing manually bypassed source.
+  R.GetSetMediaTrackInfo_String(tr,'P_EXT:EhrinStageMixer.active_mode',mode,true)
   R.TrackFX_SetEnabled(tr,f,false);switch(tr,mode)
   assert(not R.TrackFX_GetEnabled(tr,E.stage_find(tr,mode,'input')),mode..' bypassed input became audible')
   assert(not R.TrackFX_GetEnabled(tr,E.stage_find(tr,mode,'filters')),mode..' bypassed filter became audible')

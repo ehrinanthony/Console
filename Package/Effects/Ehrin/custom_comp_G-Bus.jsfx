@@ -1,0 +1,461 @@
+desc:Console Comp - G-Bus
+// Generated from sub_master.jsfx by tools/custom_modules.py
+// Circuit-derived implementation, version 5.1 (2026). See Processing Notes.md.
+slider1:200<30,450,0.01>-LF Frequency
+slider2:0<-1,1,0.001>-LF Gain Position
+slider3:0.5<0,1,0.001>-LF Q Position
+slider4:1000<200,2500,0.01>-LMF Frequency
+slider5:0<-1,1,0.001>-LMF Gain Position
+slider6:0.68<0,1,0.001>-LMF Q Position
+slider7:3000<600,7000,0.01>-HMF Frequency
+slider8:0<-1,1,0.001>-HMF Gain Position
+slider9:0.68<0,1,0.001>-HMF Q Position
+slider10:8000<1500,16000,0.01>-HF Frequency
+slider11:0<-1,1,0.001>-HF Gain Position
+slider12:0.5<0,1,0.001>-HF Q Position
+slider13:2<0,2,1{Brown,Black,Pink}>-EQ Model
+slider14:0<0,1,1{Off,On}>-LF Bell / LMF Divide By 3
+slider15:0<0,1,1{Off,On}>-HF Bell / HMF Multiply By 3
+slider16:0<0,1,1{Out,In}>-EQ In
+slider17:0<-15,15,0.1>-Threshold (0 = -18 dBFS)
+slider18:0<0,15,0.1>-Make-Up (dB)
+slider19:4<0,5,1{0.1 ms,0.3 ms,1 ms,3 ms,10 ms,30 ms}>-Attack
+slider20:4<0,4,1{0.1 s,0.3 s,0.6 s,1.2 s,Auto}>-Release
+slider21:1<0,2,1{2:1,4:1,10:1}>-Ratio
+slider22:1<0,1,1{Out,In}>-Compressor In
+slider23:0<0,40,0.001>-Gain Reduction (dB)
+slider24:0<0,4,1{Auto,1x,2x,4x,8x}>-Processing Quality
+slider25:0<0,126,1>-Console detector pair offset
+options:want_all_kb
+import console_entry.jsfx-inc
+filename:0,custom_comp_G-Bus.png
+@init
+slider22=1;
+slider16=0;
+// No generator/noise source: report a settling tail to the host.
+ext_tail_size=-1;
+// Do not run hundreds of silent sample paths before the first input sample.
+// Once audio arrives, retain the original full path and all release/tail state.
+seen_audio=0;
+slider13=2; // Sub-Master always uses the Pink circuit.
+ext_nodenorm=1;
+// Immutable detector lookup: read exact original decimal values as data.
+// Keeping 12,000 literals out of the compiler prevents multi-minute project loads.
+lookup_handle=file_open("console_detector_table.txt");
+lookup_ready=lookup_handle>=0 ? file_mem(lookup_handle,40000,12000)==12000 : 0;
+lookup_handle>=0 ? file_close(lookup_handle);
+
+mem_set_values(52000,3397.253923213863,3417.278016630105,3437.419810381784,3457.679996313155,3478.059270335144,3498.558332449249,3519.177886771588,3539.918641557082,3560.781309223786,3581.766606377355,3602.875253835666,3624.10797665357,3645.465504147801,3666.948569922028,3688.55791189205,3710.294272311149,3732.158397795578,3754.151039350213,3776.272952394345,3798.524896787634,3820.9076368562,3843.421941418887,3866.068583813662,3888.84834192419,3911.761998206541,3934.810339716074,3957.994158134471,3981.314249796929,4004.771415719515,4028.36646162668,4052.100197978933,4075.973440000681);
+mem_set_values(52032,4099.987007708231,4124.141725937976,4148.43842437466,4172.877937579968,4197.46110502114,4222.188771099814,4247.061785181033,4272.081001622419,4297.247279803518,4322.561484155325,4348.024484189968,4373.637154530583,4399.40037494135,4425.315030357715,4451.382010916789,4477.602211987921,4503.976534203452,4530.50588348965,4557.191171097836,4584.033313635675,4611.033233098663,4638.191856901803,4665.510117911453,4692.988954477372,4720.629310464954,4748.432135287645,4776.398383939558,4804.529017028271,4832.82500080783,4861.287307211938,4889.916913887331,4918.714804227372);
+mem_set_values(52064,4947.681967405819,4976.819398410811,5006.128098079039,5035.609073130126,5065.263336201208,5095.091905881715,5125.095806748361,5155.276069400335,5185.633730494699,5216.169832782008,5246.885425142112,5277.781562620193,5308.859306463005,5340.119724155323,5371.563889456614,5403.192882437917,5435.007789518942,5467.009703505392,5499.199723626499,5531.578955572772,5564.148511533989,5596.909510237398,5629.863076986134,5663.010343697887,5696.352448943768,5729.890537987431,5763.625762824399,5797.559282221648,5831.692261757396,5866.025873861149,5900.56129785397,5935.299719988988);
+mem_set_values(52096,5970.242333492142,6005.390338603171,6040.744942616841,6076.307359924411,6112.078812055351,6148.060527719296,6184.253742848256,6220.659700639063,6257.279651596081,6294.114853574154,6331.166571821812,6368.43607902474,6405.92465534948,6443.633588487413,6481.564173698993,6519.717713858223,6558.095519497427,6596.69890885225,6635.52920790695,6674.58775043993,6713.87587806957,6753.394940300299,6793.146294568948,6833.131306291386,6873.351348909413,6913.807803937935,6954.502061012429,6995.435517936667,7036.609580730725,7078.025663679291,7119.685189380236,7161.58958879348);
+mem_set_values(52128,7203.740301290149,7246.138774702007,7288.786465371198,7331.684838200262,7374.835366702461,7418.239533052381,7461.898828136858,7505.81475160618,7549.988811925597,7594.422526427142,7639.117421361745,7684.07503195166,7729.296902443203,7774.784586159785,7820.539645555277,7866.563652267677,7912.85818717309,7959.424840440035,8006.265211584061,8053.380909522697,8100.773552630703,8148.444768795677,8196.396195473959,8244.62947974688,8293.146278377339,8341.94825786671,8391.037094512085,8440.414474463854,8490.082093783622,8540.041658502469,8590.294884679552,8640.843498461036);
+mem_set_values(52160,8691.689236139411,8742.833844213113,8794.27907944652,8846.026708930294,8898.078510142084,8950.436271007575,9003.101789961902,9056.076876011433,9109.363348795894,9162.963038650885,9216.877786670739,9271.10944477177,9325.65987575588,9380.530953374548,9435.72456239319,9491.242598655897,9547.086969150563,9603.259592074379,9659.76239689973,9716.597324440461,9773.766326918554,9831.271368031174,9889.114423018125,9947.297478729704,10005.82253369494,10064.69159819023,10123.90669430843,10183.46985602827,10243.38312928423,10303.64857203683,10364.26825434331,10425.24425842873);
+mem_set_values(52192,10486.5786787575,10548.27362210534,10610.33120763159,10672.75356695207,10735.54284421225,10798.70119616093,10862.23079222429,10926.13381458045,10990.4124582344,11055.06893109337,11120.10545404275,11185.52426102231,11251.32759910288,11317.51772856369,11384.0969229699,11451.0674692507,11518.43166777791,11586.19183244493,11654.3502907463,11722.90938385757,11791.87146671577,11861.23890810027,11931.01409071418,12001.19941126616,12071.79728055275,12142.8101235412,12214.24037945273,12286.09050184635,12358.36295870314,12431.06023251098,12504.18482034987,12577.73923397766);
+mem_set_values(52224,12651.72599991635,12726.14765953891,12801.00676915647,12876.30590010626,12952.04763883981,13028.23458701188,13104.8693615698,13181.95459484332,13259.49293463508,13337.48704431156,13415.9396028945,13494.85330515302,13574.23086169608,13654.07499906567,13734.38845983043,13815.17400267984,13896.43440251901,13978.17245056396,14060.39095443756,14143.09273826588,14226.28064277528,14309.9575253899,14394.12626032992,14478.78973871018,14563.95086863955,14649.61257532081,14735.77780115111,14822.44950582307,14909.6306664264,14997.32427755021,15085.53335138582,15174.26091783028);
+mem_set_values(52256,15263.51002459039,15353.28373728745,15443.58513956248,15534.41733318222,15625.78343814563,15717.68659279104,15810.12995390403,15903.11669682575,15996.6500155621,16090.73312289336,16185.36925048459,16280.56164899663,16376.31358819772,16472.62835707588,16569.50926395181,16666.95963659262,16764.98282232601,16863.58218815539,16962.7611208754,17062.52302718836,17162.8713338212,17263.8094876432,17365.34095578441,17467.46922575469,17570.19780556356,17673.53022384063,17777.47002995689,17882.02079414655,17987.18610762972,18092.96958273575,18199.37485302731,18306.4055734252);
+function lookup(logcurrent) local(index,lo,frac) (
+ index=min(4094.999999,max(0,(logcurrent+28)*4095/24));lo=floor(index);frac=index-lo;
+ source=table[lo]+frac*(table[lo+1]-table[lo]);derivative=(table[lo+1]-table[lo])*4095/24;
+);
+// Separate rectifiers and D6 diode OR into the shared attack network.
+function probe_lookup(logcurrent) local(index,lo,frac) (
+ index=min(4094.999999,max(0,(logcurrent+28)*4095/24));lo=floor(index);frac=index-lo;
+ source=table[lo]+frac*(table[lo+1]-table[lo]);
+);
+function probe_source(cvm,sl,sr) local(g,left,right,dl,dr,ls,ld,rs,rd,e) (
+ g=exp(-vcaln*cvm);
+ left=ah*hl+bh*(sl*g-vl);right=ah*hr+bh*(sr*g-vr);
+ probe_lookup(log(max(abs(left),.000000000000000000000000000001))+logscale);ls=source;
+ probe_lookup(log(max(abs(right),.000000000000000000000000000001))+logscale);rs=source;
+ ls>14?(ls=14;);rs>14?(rs=14;);
+ ls>=rs ? (e=exp((rs-ls)/nvt);source=ls+nvt*log((1+e)*.5);)
+ : (e=exp((ls-rs)/nvt);source=rs+nvt*log((1+e)*.5););
+);
+function linked_source(cvm,sl,sr) local(g,left,right,dl,dr,ls,ld,rs,rd,e) (
+ g=exp(-vcaln*cvm);
+ left=ah*hl+bh*(sl*g-vl);right=ah*hr+bh*(sr*g-vr);
+ dl=abs(left)>.000000000000000000000000000001?-vcaln*bh*sl*g/left:0;
+ dr=abs(right)>.000000000000000000000000000001?-vcaln*bh*sr*g/right:0;
+ lookup(log(max(abs(left),.000000000000000000000000000001))+logscale);ls=source;ld=derivative*dl;
+ lookup(log(max(abs(right),.000000000000000000000000000001))+logscale);rs=source;rd=derivative*dr;
+ ls>14?(ls=14;ld=0;);rs>14?(rs=14;rd=0;);
+ ls>=rs ? (e=exp((rs-ls)/nvt);source=ls+nvt*log((1+e)*.5);derivative=(ld+e*rd)/(1+e);)
+ : (e=exp((ls-rs)/nvt);source=rs+nvt*log((1+e)*.5);derivative=(rd+e*ld)/(1+e););
+);
+
+function comp_setup() local(dt,rf,cf,rs,cs) (
+ threshold_cal=2.13326292291346-slider17;
+ ra=slider19==0?820:slider19==1?2700:slider19==2?8200:slider19==3?27000:slider19==4?82000:270000;
+ rf=slider20==0?180000:slider20==1?270000:slider20==2?560000:slider20==3?1200000:91000;
+ cf=.00000047;
+1 && slider20==0 ? cf=0.000000575560288891459;
+1 && slider20==1 ? cf=0.0000005440466935095099;
+1 && slider20==2 ? cf=0.0000005647226774334377;
+1 && slider20==3 ? cf=0.0000005706143771751772;
+vca=1?7.772069126576366:7.806401249024199;audio_scale=1.00252622382473;
+
+ rs=750000;cs=slider20==4?.0000068:0;
+ 1 && slider20==4 ? (cf=0.0000005659389870996616;cs=0.000007345642721448757;);
+ slider20==4?(cf=0.00000056593899;cs=0.00000734564272;);
+ dt=1/dsp_rate;
+ a1=(2*rf*cf-dt)/(2*rf*cf+dt);b1=2*dt*rf/(2*rf*cf+dt);
+ a2=cs>0?(2*rs*cs-dt)/(2*rs*cs+dt):0;b2=cs>0?2*dt*rs/(2*rs*cs+dt):0;
+ b=b1+b2;bleak=1+b/(2*3300000);bj=b/bleak;
+ control_tau=1?0.000008131714152265296:0.0000004857142857142857;decay=exp(-dt/control_tau);half=sqrt(decay);vcaln=vca*log(10)/20;
+ logscale_target=threshold_cal*log(10)/20+log(33000/47000/20000);table=40000+4096*slider21;
+ tau=.068;ha=(2*tau-dt)/(2*tau+dt);hb=2*tau/(2*tau+dt);
+ ah=(2*tau-dt*.5)/(2*tau+dt*.5);bh=2*tau/(2*tau+dt*.5);
+ lastrelease!=slider20 ? (c1+=c2;c2=0;lastrelease=slider20;);
+ smooth=exp(-1/(dsp_rate*.005));makeup_target=exp(slider18*log(10)/20);
+ one_minus_half=1-half;one_minus_decay=1-decay;probe_div=ra+bj*.5;
+ nvt=.045263;isat=.00000000504;lastsr=dsp_rate;
+);
+
+function correction_sample(x,ch) local(history) (
+ history=110000+256*ch;history[corr_pos]=x;history[corr_pos+128]=x;
+ history[corr_pos+24];
+);
+function initialize() (
+ comp_setup();compmix=(slider13==2 && slider22);makeup=makeup_target;logscale=logscale_target;
+);
+// Polyphase linear-phase half-band resampling.
+mem_set_values(70000,-0.00001409688033744,0.00002341982752835,-0.00004214793310870,0.00007020976673434,-0.00011044952548351,0.00016654923428251,-0.00024256600434930,0.00034350124224102,-0.00047480888882271,0.00064298207389522,-0.00085507217034239,0.00111929267338044,-0.00144457152404090,0.00184123274602522,-0.00232065796512354,0.00289613064256338,-0.00358275886453208,0.00439871251354218,-0.00536574997805684,0.00651138773008159,-0.00787092401452294,0.00949205338898772,-0.01144107687611658,0.01381499238591968,-0.01676184423611216,0.02052142468269243,-0.02550879442077789,0.03251088650529144,-0.04321814990911898,0.06203422665560406,-0.10512086417259939,0.31798753129467577,0.31798753129467577,-0.10512086417259939,0.06203422665560406,-0.04321814990911898,0.03251088650529144,-0.02550879442077789,0.02052142468269243,-0.01676184423611216,0.01381499238591968,-0.01144107687611658,0.00949205338898772,-0.00787092401452294,0.00651138773008159,-0.00536574997805684,0.00439871251354218,-0.00358275886453208,0.00289613064256338,-0.00232065796512354,0.00184123274602522,-0.00144457152404090,0.00111929267338044,-0.00085507217034239,0.00064298207389522,-0.00047480888882271,0.00034350124224102,-0.00024256600434930,0.00016654923428251,-0.00011044952548351,0.00007020976673434,-0.00004214793310870,0.00002341982752835,-0.00001409688033744);
+mem_set_values(70100,-0.00001975248313434,0.00007225093702981,-0.00019518503173940,0.00044214035277923,-0.00089020167804408,0.00164414166129304,-0.00284026561937190,0.00465353171275492,-0.00731057121535874,0.01112142603574243,-0.01655356443511922,0.02441984770024818,-0.03640384977672605,0.05686669540891334,-0.10189335389661018,0.31688671032734300,0.31688671032734300,-0.10189335389661018,0.05686669540891334,-0.03640384977672605,0.02441984770024818,-0.01655356443511922,0.01112142603574243,-0.00731057121535874,0.00465353171275492,-0.00284026561937190,0.00164414166129304,-0.00089020167804408,0.00044214035277923,-0.00019518503173940,0.00007225093702981,-0.00001975248313434);
+mem_set_values(70200,-0.00030195467428958,0.00139998051693335,-0.00426636500499313,0.01040545601749583,-0.02221324351158206,0.04453030831605068,-0.09346568441557947,0.31391150275596441,0.31391150275596441,-0.09346568441557947,0.04453030831605068,-0.02221324351158206,0.01040545601749583,-0.00426636500499313,0.00139998051693335,-0.00030195467428958);
+
+function os_up(x,base,coeff,n,delay) local(p) (
+ p=(base[768]-1)&127;base[768]=p;
+ base[p]=x;base[p+128]=x;
+ base[770]=base[p+delay];base[771]=2*mem_multiply_sum(coeff,base+p,n);
+);
+function os_down(even,odd,base,coeff,n,delay) local(p) (
+ p=(base[769]-1)&127;base[769]=p;
+ base[256+p]=even;base[384+p]=even;
+ base[512+p]=odd;base[640+p]=odd;
+ .5*base[256+p+delay]+mem_multiply_sum(coeff,base+512+p+1,n);
+);
+function os_setup() local(stage) (
+ // Auto targets at least 88.2 kHz. Explicit 1x to 8x remain available.
+ os_stages=slider24 ? max(0,min(3,floor(slider24)-1)) : max(0,min(3,ceil(log(88200/srate)/log(2)-.000000001)));
+ os_factor=2^os_stages;dsp_rate=srate*os_factor;os_last_rate=srate;os_last_quality=slider24;
+ os_latency=os_stages==0?0:os_stages==1?64:os_stages==2?80:84;
+ memset(71000,0,8192);memset(90000,0,8192);memset(80000,0,128);
+);
+
+function process_core() (
+logscale=logscale_target+(logscale-logscale_target)*smooth;
+makeup=makeup_target+(makeup-makeup_target)*smooth;
+(slider13==2 || compmix>.00000001) ? (
+sense_l=key_on?key_l:spl0;sense_r=key_on?key_r:spl1;
+sl=(sense_l+oldl)*.5;sr=(sense_r+oldr)*.5;
+p1=a1*c1;p2=a2*c2;old=c1+c2;
+u0=(p1+p2-b*old/(2*3300000))/bleak;
+mid0=(old+u0)*.5;cvm0=cv*half+mid0*one_minus_half;
+probe_source(cvm0,sl,sr);f0=source-mid0;j=0;
+f0>0 ? (
+ lower=0;upper=f0/probe_div;j=min(upper,max(upper*.05,previous_j));iteration=0;
+ while(
+  mid=mid0+bj*j*.5;cvm=cv*half+mid*one_minus_half;
+  linked_source(cvm,sl,sr);
+  f=source-mid-ra*j-nvt*log(1+j/isat);
+  abs(f)<.00000000001 ? iteration=40 : (
+   f>0?lower=j:upper=j;
+   df=derivative*one_minus_half*bj*.5-bj*.5-ra-nvt/(j+isat);
+   candidate=j-f/df;j=candidate>lower && candidate<upper?candidate:(lower+upper)*.5;
+  );
+  iteration+=1;iteration<40;
+ );
+);
+u=u0+bj*j;injection=j-(old+u)*.5/3300000;
+c1=p1+b1*injection;c2=p2+b2*injection;
+cv=cv*decay+(old+u)*.5*one_minus_decay;previous_j=j;
+g=exp(-vcaln*cv);nl=sense_l*g;nr=sense_r*g;
+hl=ha*hl+hb*(nl-vl);hr=ha*hr+hb*(nr-vr);vl=nl;vr=nr;
+oldl=sense_l;oldr=sense_r;
+gr=max(0,cv*vca*audio_scale);gain=exp(-gr*log(10)/20);
+
+
+) : (gr=0;gain=1;oldl=sense_l;oldr=sense_r;);
+
+compmix=(slider13==2 && slider22)+(compmix-(slider13==2 && slider22))*smooth;
+gain=1+compmix*(gain*makeup-1);spl0*=gain;spl1*=gain;
+);
+function stage_2() local(l,r) (
+ os_up(spl0,73048,70200,16,8);os_up(spl1,77144,70200,16,8);
+ key_on ? (os_up(key_l,92048,70200,16,8);os_up(key_r,96144,70200,16,8););
+ spl0=73048[770];spl1=77144[770];
+ key_on ? (key_l=92048[770];key_r=96144[770];);
+ process_core();
+ l=spl0;r=spl1;
+ spl0=73048[771];spl1=77144[771];
+ key_on ? (key_l=92048[771];key_r=96144[771];);
+ process_core();
+ spl0=os_down(l,spl0,73048,70200,16,8);spl1=os_down(r,spl1,77144,70200,16,8);
+);
+function stage_1() local(l,r) (
+ os_up(spl0,72024,70100,32,16);os_up(spl1,76120,70100,32,16);
+ key_on ? (os_up(key_l,91024,70100,32,16);os_up(key_r,95120,70100,32,16););
+ spl0=72024[770];spl1=76120[770];
+ key_on ? (key_l=91024[770];key_r=95120[770];);
+ os_stages>2?stage_2():process_core();
+ l=spl0;r=spl1;
+ spl0=72024[771];spl1=76120[771];
+ key_on ? (key_l=91024[771];key_r=95120[771];);
+ os_stages>2?stage_2():process_core();
+ spl0=os_down(l,spl0,72024,70100,32,16);spl1=os_down(r,spl1,76120,70100,32,16);
+);
+function stage_0() local(l,r) (
+ os_up(spl0,71000,70000,64,32);os_up(spl1,75096,70000,64,32);
+ key_on ? (os_up(key_l,90000,70000,64,32);os_up(key_r,94096,70000,64,32););
+ spl0=71000[770];spl1=75096[770];
+ key_on ? (key_l=90000[770];key_r=94096[770];);
+ os_stages>1?stage_1():process_core();
+ l=spl0;r=spl1;
+ spl0=71000[771];spl1=75096[771];
+ key_on ? (key_l=90000[771];key_r=94096[771];);
+ os_stages>1?stage_1():process_core();
+ spl0=os_down(l,spl0,71000,70000,64,32);spl1=os_down(r,spl1,75096,70000,64,32);
+);
+
+os_setup();needs_init=1;
+@slider
+slider22=1;
+slider16=0;
+slider13=2;
+os_last_quality!=slider24?(os_setup();needs_init=1;);
+slider13=2;
+comp_setup();
+
+pdc_delay=os_latency+24;pdc_bot_ch=0;pdc_top_ch=2;
+@block
+needs_init || os_last_rate!=srate || lastsr!=dsp_rate ? (os_setup();initialize();needs_init=0;);
+gr!=slider23 ? (slider23=gr;sliderchange(slider23););
+
+pdc_delay=os_latency+24;pdc_bot_ch=0;pdc_top_ch=2;
+@sample
+key_pair=slider25;
+key_on=key_pair>=2 && key_pair+1<num_ch;
+key_l=spl0; key_r=spl1;
+key_on ? (
+ key_l=spl(key_pair); key_r=spl(key_pair+1);
+ spl(key_pair)=0; spl(key_pair+1)=0;
+);
+abs(spl0)+abs(spl1)>0 ? seen_audio=1;
+seen_audio ? (
+lookup_ready ? (
+
+os_stages==0 ? process_core() : stage_0();
+
+corr_pos=(corr_pos-1)&127;spl0=correction_sample(spl0,0);spl1=correction_sample(spl1,1);
+
+);
+
+) : (
+// Preserve control smoothing even while all audio state is still zero.
+loop(os_factor,
+ logscale=logscale_target+(logscale-logscale_target)*smooth;
+ makeup=makeup_target+(makeup-makeup_target)*smooth;
+ compmix=(slider13==2 && slider22)+(compmix-(slider13==2 && slider22))*smooth;
+
+);
+);
+@gfx 404 745
+cp_width=466; cp_height=830;
+// Shared panel code, in panel coordinates. No DSP buffers or audio state.
+function cp_hit(n,x,y,w,h) (
+  abs(cp_mx-x)<=w && abs(cp_my-y)<=h ? cp_hover=n;
+);
+function cp_change(n,v) (
+  slider(n)!=v ? (
+    slider(n)=v;
+    slider_automate(2^(n-1));
+  );
+);
+function cp_control(n,kind,lo,hi,step,def,x,y,r) local(amount,v,delta,finish) (
+  cp_hover==n && !cp_active && (cp_press || mouse_wheel) ? (
+    v=slider(n);
+    mouse_wheel ? (
+      v+=sign(mouse_wheel)*max(step,(hi-lo)/(cp_fine?1000:100));
+      mouse_wheel=0; finish=1;
+    ) : kind==1 ? (
+      v=v>=hi ? lo : v+step; finish=1;
+    ) : kind==4 ? (
+      v=cp_mx<x ? lo : hi; finish=1;
+    ) : kind==5 ? (
+      v=(mouse_cap&8) ? hi : 3-floor((cp_my-y+86)/43); finish=1;
+    ) : kind==6 ? (
+      v=floor((cp_mx-x+96)/24); finish=1;
+    ) : (
+      ce_double(-n) ? (
+        v=def; finish=1;
+      ) : (
+        cp_active=n; cp_raw=v;
+      );
+    );
+    cp_change(n,min(hi,max(lo,lo+floor((v-lo)/step+0.5)*step)));
+    finish ? slider_automate(2^(n-1),1);
+  );
+  cp_active==n && !cp_press ? (
+    delta=kind==2 ? cp_dx/(2*r) : kind==3 ? cp_dy/(2*r) : (cp_dy+cp_dx)*cp_scale/200;
+    delta!=0 ? (
+      ce_last=0;
+      cp_raw=min(hi,max(lo,cp_raw+delta*(hi-lo)*(cp_fine?0.15:1)));
+      cp_change(n,min(hi,max(lo,lo+floor((cp_raw-lo)/step+0.5)*step)));
+    );
+  );
+  min(1,max(0,(slider(n)-lo)/(hi-lo)));
+);
+function cp_tile(sx,sy,w,h,x,y,a) (
+  gfx_blit(0,1,a,sx,sy,w,h,cp_x+(x-w/2)*cp_scale,cp_y+(y-h/2)*cp_scale,w*cp_scale,h*cp_scale);
+);
+function cp_line(x,y,u,v) (
+  gfx_line(cp_x+x*cp_scale,cp_y+y*cp_scale,cp_x+u*cp_scale,cp_y+v*cp_scale,1);
+);
+function cp_meter(x,y,w,h,db) local(a,t) (
+  db=max(0,db);
+  t=db<3 ? db : db<7 ? 3+(db-3)/2 : db<10 ? 5+(db-7)/3 : 6+min(2,(db-10)/5);
+  a=.56-.14*t;
+  gfx_set(.13,.09,.06,1);
+  cp_line(x,y+h*.34,x+w*.77*sin(a),y+h*(.42+(74-154*cos(a))/110));
+);
+function cp_dot(x,y,r) (
+  gfx_circle(cp_x+x*cp_scale,cp_y+y*cp_scale,r*cp_scale,1,1);
+);
+function cp_bar(x,y,count,pitch,vertical,db) local(j) (
+  j=0;
+  loop(min(count,max(0,floor(db/2+.5))),
+    gfx_set(1,.3,.1,1);
+    cp_dot(x+(!vertical)*j*pitch,y+vertical*j*pitch,3.7);
+    j+=1;
+  );
+);
+function cp_fader(x,n) local(j) (
+  gfx_set(.88,.89,.88,1);
+  gfx_x=cp_x+(x-43)*cp_scale;gfx_y=cp_y+550*cp_scale;
+  gfx_setfont(2,"Arial",max(10,17*cp_scale));
+  gfx_printf(n==3 ? "%.1f dBFS" : "%.1f dB",slider(n));
+  ce_field(100+n,n,cp_x+(x-47)*cp_scale,cp_y+546*cp_scale,98*cp_scale,26*cp_scale,n==1?0:-48,n==1?48:0,.1,1,0);
+  j=0;
+  loop(min(24,max(0,floor(slider(n+3)/2+.5))),
+    gfx_set(n==1?.46:1,n==1?.89:n==2?.73:.55,n==1?.77:.44,1);
+    gfx_rect(cp_x+(x+48)*cp_scale,cp_y+(152+(n==1?23-j:j)*15.4)*cp_scale,12*cp_scale,12*cp_scale);
+    j+=1;
+  );
+);
+// Retain the panel when input, automation, and visible meters are idle.
+gfx_clear=-1;
+ce_begin();
+cp_clock=time_precise();
+ce_was || !cp_painted || cp_clock-cp_painted>=.5 || gfx_w!=cp_w || gfx_h!=cp_h ||
+ mouse_x!=cp_px || mouse_y!=cp_py || mouse_cap || mouse_wheel || cp_down || cp_active ||
+ cp_old_slider17!==slider17 ||
+ cp_old_slider18!==slider18 ||
+ cp_old_slider19!==slider19 ||
+ cp_old_slider20!==slider20 ||
+ cp_old_slider21!==slider21 ||
+ cp_old_slider23!==slider23 ||
+ cp_old_lookup_ready!==lookup_ready ? (
+ cp_w=gfx_w; cp_h=gfx_h; cp_painted=cp_clock;
+ cp_old_slider17=slider17;
+ cp_old_slider18=slider18;
+ cp_old_slider19=slider19;
+ cp_old_slider20=slider20;
+ cp_old_slider21=slider21;
+ cp_old_slider23=slider23;
+ cp_old_lookup_ready=lookup_ready;
+cp_scale=max(.001,min(gfx_w/cp_width,(gfx_h-25)/cp_height));
+cp_x=(gfx_w-cp_width*cp_scale)/2;
+cp_y=max(0,(gfx_h-25-cp_height*cp_scale)/2);
+cp_mx=(mouse_x-cp_x)/cp_scale;
+cp_my=(mouse_y-cp_y)/cp_scale;
+cp_dx=(mouse_x-cp_px)/cp_scale; cp_dy=(cp_py-mouse_y)/cp_scale;
+cp_px=mouse_x; cp_py=mouse_y;
+cp_hover=0; cp_press=(mouse_cap&1) && !cp_down;
+cp_down=mouse_cap&1; cp_fine=mouse_cap&8;
+!cp_down && cp_active ? (slider_automate(2^(cp_active-1),1); cp_active=0;);
+gfx_set(.075,.08,.09,1); gfx_rect(0,0,gfx_w,gfx_h);
+gfx_getimgdim(0,cp_iw,cp_ih);
+
+cp_iw>0 ? (
+gfx_blit(0,1,0,0,0,466,830,cp_x,cp_y,466*cp_scale,830*cp_scale);
+cp_hit(17,148,418,35,35);
+cp_hit(18,318,418,35,35);
+cp_hit(19,148,559,35,35);
+cp_hit(20,318,559,35,35);
+cp_hit(21,233,701,35,35);
+cp_f=cp_control(17,0,-15,15,0.1,0,148,418,35);
+cp_tile(2,836,72,72,148,418,(cp_f-.5)*4.65);
+cp_f=cp_control(18,0,0,15,0.1,0,318,418,35);
+cp_tile(78,836,72,72,318,418,(cp_f-.5)*4.65);
+cp_f=cp_control(19,0,0,5,1,4,148,559,35);
+cp_tile(154,836,72,72,148,559,(cp_f-.5)*4.65);
+cp_f=cp_control(20,0,0,4,1,4,318,559,35);
+cp_tile(230,836,72,72,318,559,(cp_f-.5)*4.65);
+cp_f=cp_control(21,0,0,2,1,1,233,701,35);
+cp_tile(306,836,72,72,233,701,(cp_f-.5)*4.65);
+cp_angle=1.55*min(1,slider23/20)-.775;gfx_set(.9,.9,.9,1);cp_line(233+72*tan(cp_angle),224,233+168*sin(cp_angle),296-168*cos(cp_angle));
+cp_hover && !ce_edit ? cp_pin=cp_hover; cp_read=cp_active?cp_active:cp_pin; gfx_setfont(1,"Arial",14);gfx_set(.89,.9,.9,1);gfx_x=10;gfx_y=gfx_h-20;
+!cp_read ? gfx_drawstr("Shift: Fine    /    Double-Click Knob Or Fader To Reset, Value To Edit");
+cp_read==17 ? (
+gfx_printf("Threshold (0 = -18 dBFS)    %.2f",slider17);
+ce_field(17,17,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-15,15,0.1,1,0);
+);
+cp_read==18 ? (
+gfx_printf("Make-Up (dB)    %.2f",slider18);
+ce_field(18,18,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,15,0.1,1,0);
+);
+cp_read==19 ? (
+gfx_drawstr("Attack    ");
+slider19==0.0 ? gfx_drawstr("0.1 ms");
+slider19==1.0 ? gfx_drawstr("0.3 ms");
+slider19==2.0 ? gfx_drawstr("1 ms");
+slider19==3.0 ? gfx_drawstr("3 ms");
+slider19==4.0 ? gfx_drawstr("10 ms");
+slider19==5.0 ? gfx_drawstr("30 ms");
+ce_found=0;
+ce_option(19,0.0,"0.1 ms");
+ce_option(19,1.0,"0.3 ms");
+ce_option(19,2.0,"1 ms");
+ce_option(19,3.0,"3 ms");
+ce_option(19,4.0,"10 ms");
+ce_option(19,5.0,"30 ms");
+ce_field(19,19,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,5,1,1,1);
+);
+cp_read==20 ? (
+gfx_drawstr("Release    ");
+slider20==0.0 ? gfx_drawstr("0.1 s");
+slider20==1.0 ? gfx_drawstr("0.3 s");
+slider20==2.0 ? gfx_drawstr("0.6 s");
+slider20==3.0 ? gfx_drawstr("1.2 s");
+slider20==4.0 ? gfx_drawstr("Auto");
+ce_found=0;
+ce_option(20,0.0,"0.1 s");
+ce_option(20,1.0,"0.3 s");
+ce_option(20,2.0,"0.6 s");
+ce_option(20,3.0,"1.2 s");
+ce_option(20,4.0,"Auto");
+ce_field(20,20,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,4,1,1,1);
+);
+cp_read==21 ? (
+gfx_drawstr("Ratio    ");
+slider21==0.0 ? gfx_drawstr("2:1");
+slider21==1.0 ? gfx_drawstr("4:1");
+slider21==2.0 ? gfx_drawstr("10:1");
+ce_found=0;
+ce_option(21,0.0,"2:1");
+ce_option(21,1.0,"4:1");
+ce_option(21,2.0,"10:1");
+ce_field(21,21,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,2,1,1,1);
+);
+ce_end();
+!lookup_ready ? (gfx_set(1,.3,.2);gfx_x=8;gfx_y=18;gfx_drawstr("Missing Console Detector Table. Reinstall Console."););
+
+) : (gfx_set(1,.7,.4,1);gfx_x=10;gfx_y=10;gfx_drawstr("Panel Missing - Reinstall Console");
+!cp_fallback ? slider_show(slider17,1);
+!cp_fallback ? slider_show(slider18,1);
+!cp_fallback ? slider_show(slider19,1);
+!cp_fallback ? slider_show(slider20,1);
+!cp_fallback ? slider_show(slider21,1);
+cp_fallback=1;);
+);

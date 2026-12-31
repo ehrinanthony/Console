@@ -1,0 +1,201 @@
+desc:Console EQ - Smooth
+slider1:2000<20,15000,0.01>-Low
+slider2:18000<40,22000,0.01>-High
+slider3:-20<-60,0,0.01>-Threshold
+slider4:100<0,100,0.01>-Amount
+slider5:0<0,100,0.01>-Focus
+slider6:300<10,1000,0.01>-Release
+slider7:0<-1,1,0.01>-Tilt
+slider8:0<-24,24,0.01>-Output
+slider9:2<0,3,1{Drums,Guitar,Vocal,Master}>-Resolution
+slider10:0<0,2,1{Stereo,Mid,Side}>-Mode
+slider11:0<0,1,1{Off,On}>-Solo Removal
+slider12:0<0,1,1{Off,On}>-Solo Band
+slider13:0<0,60,0.01>-Reduction 1 (dB)
+slider14:0<0,60,0.01>-Reduction 2 (dB)
+slider15:0<0,60,0.01>-Reduction 3 (dB)
+slider16:0<0,60,0.01>-Reduction 4 (dB)
+slider17:0<0,60,0.01>-Reduction 5 (dB)
+slider18:0<0,60,0.01>-Reduction 6 (dB)
+slider19:0<0,60,0.01>-Reduction 7 (dB)
+slider20:0<0,60,0.01>-Reduction 8 (dB)
+slider21:0<0,60,0.01>-Reduction 9 (dB)
+slider22:0<0,60,0.01>-Reduction 10 (dB)
+slider23:0<0,60,0.01>-Reduction 11 (dB)
+slider24:0<0,60,0.01>-Reduction 12 (dB)
+slider25:0<0,60,0.01>-Reduction 13 (dB)
+slider26:0<0,60,0.01>-Reduction 14 (dB)
+slider27:0<0,60,0.01>-Reduction 15 (dB)
+slider28:0<0,60,0.01>-Reduction 16 (dB)
+slider29:0<0,60,0.01>-Reduction 17 (dB)
+slider30:0<0,60,0.01>-Reduction 18 (dB)
+slider31:0<0,60,0.01>-Reduction 19 (dB)
+slider32:0<0,60,0.01>-Reduction 20 (dB)
+slider33:0<0,60,0.01>-Reduction 21 (dB)
+slider34:0<0,60,0.01>-Reduction 22 (dB)
+slider35:0<0,60,0.01>-Reduction 23 (dB)
+slider36:0<0,60,0.01>-Reduction 24 (dB)
+slider37:0<0,60,0.01>-Reduction 25 (dB)
+slider38:0<0,60,0.01>-Reduction 26 (dB)
+slider39:0<0,60,0.01>-Reduction 27 (dB)
+slider40:0<0,60,0.01>-Reduction 28 (dB)
+slider41:0<0,60,0.01>-Reduction 29 (dB)
+slider42:0<0,60,0.01>-Reduction 30 (dB)
+slider43:0<0,60,0.01>-Reduction 31 (dB)
+slider44:0<0,60,0.01>-Reduction 32 (dB)
+slider45:0<0,60,0.01>-Reduction 33 (dB)
+slider46:0<0,60,0.01>-Reduction 34 (dB)
+slider47:0<0,60,0.01>-Reduction 35 (dB)
+slider48:0<0,60,0.01>-Reduction 36 (dB)
+slider49:0<0,60,0.01>-Reduction 37 (dB)
+slider50:0<0,60,0.01>-Reduction 38 (dB)
+slider51:0<0,60,0.01>-Reduction 39 (dB)
+slider52:0<0,60,0.01>-Reduction 40 (dB)
+slider53:0<0,60,0.01>-Reduction 41 (dB)
+slider54:0<0,60,0.01>-Reduction 42 (dB)
+slider55:0<0,60,0.01>-Reduction 43 (dB)
+slider56:0<0,60,0.01>-Reduction 44 (dB)
+slider57:0<0,60,0.01>-Reduction 45 (dB)
+slider58:0<0,60,0.01>-Reduction 46 (dB)
+slider59:0<0,60,0.01>-Reduction 47 (dB)
+slider60:0<0,60,0.01>-Reduction 48 (dB)
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+// Shadow Channel Smooth. Complex FFT workspace stays within one 64K page.
+// Two overlap-add engines share the input ring during FFT size changes.
+pdc_delay=8192;pdc_bot_ch=0;pdc_top_ch=2;
+buf=0;inL=16384;inR=32768;display=49152;
+function prepare(n) instance(size,hop,win,mem,outL,outR) local(i) (
+ size=n;hop=n/4;mem=win+8192;outL=mem+8192;outR=outL+16384;
+ memset(mem,1,8192);memset(outL,0,32768);
+ i=0;loop(n,win[i]=.5-.5*cos(2*$pi*i/n);i+=1;);
+);
+function frame(publish) instance(size,hop,win,mem,outL,outR)
+ local(half,lo,hi,rel,th,ex,span,c,i,j,a,b,k,hz,ref,mag,target,gain,m,idx,v,process,mode,col,red) (
+ half=size/2;mode=slider10;
+ lo=min(half-1,max(1,floor(slider1*size/srate)));
+ hi=min(half,max(lo+1,floor(slider2*size/srate)));
+ rel=exp(-hop*1000/(slider6*srate));th=10^(slider3/20)*half;
+ ex=.5-slider7*.2;span=log(max(slider2,slider1+1)/slider1);
+ publish ? memset(display,0,128);
+ c=0;loop(2,
+  i=0;loop(size,
+   j=(pos-size+i)&16383;a=inL[j];b=inR[j];
+   buf[2*i]=(mode==0 ? (c ? b : a) : .5*(c ? a-b : a+b))*win[i];
+   buf[2*i+1]=0;i+=1;
+  );
+  fft(buf,size);fft_permute(buf,size);
+  process=mode==0 || mode==c+1;
+  k=1;loop(half-1,
+   gain=1;m=mem+c*4096+k;
+   process && k>=lo && k<hi ? (
+    hz=k*srate/size;ref=th/(k^ex);
+    slider5>0 && hz>=slider1 && hz<=slider2 ? ref*=10^(-.012*slider5*sin($pi*log(hz/slider1)/span));
+    a=buf[2*k];b=buf[2*k+1];mag=sqrt(a*a+b*b);
+    target=mag>ref && mag>.0000001 ? 1-(1-ref/mag)*slider4*.01 : 1;
+    gain=target<m[0] ? target : target+(m[0]-target)*rel;
+    publish && gain<1 ? (
+     col=min(127,floor(log(max(20,hz)/20)/log(1100)*128));
+     red=-20*log10(max(.000000001,gain));display[col]=max(display[col],red);
+    );
+   );
+   m[0]=gain;
+   slider12 && (k<lo || k>hi) ? gain=0;
+   idx=2*(size-k);buf[2*k]*=gain;buf[2*k+1]*=gain;buf[idx]*=gain;buf[idx+1]*=gain;k+=1;
+  );
+  slider12 ? (buf[0]=buf[1]=buf[size]=buf[size+1]=0;);
+  fft_ipermute(buf,size);ifft(buf,size);
+  i=0;loop(size,
+   j=(pos-size+i+8192)&16383;v=buf[2*i]*win[i]*2/(3*size);
+   mode==0 ? (c ? outR[j]+=v : outL[j]+=v) : (outL[j]+=v;outR[j]+=c ? -v : v;);
+   i+=1;
+  );
+  c+=1;
+ );
+ publish ? (
+  i=0;loop(48,j=floor(i*128/48);v=max(display[j],display[j+1]);
+   j+2<floor((i+1)*128/48) ? v=max(v,display[j+2]);
+   slider(13+i)=min(60,v);i+=1;
+  );
+ );
+);
+function run(publish) instance(hop,outL,outR,l,r) (
+ pos%hop==0 ? this.frame(publish);
+ l=outL[pos];r=outR[pos];outL[pos]=outR[pos]=0;
+);
+one.win=65536;two.win=131072;
+current=1024<<slider9;one.prepare(current);active=warming=pos=0;
+@block
+wanted=1024<<slider9;
+!warming && wanted!=current ? (
+ current=wanted;active ? one.prepare(current) : two.prepare(current);warming=1;
+);
+@sample
+inL[pos]=spl0;inR[pos]=spl1;
+!active || warming ? one.run(!active);
+active || warming ? two.run(active);
+blend=active;
+warming ? (
+ mix=max(0,(warming-8192)/1024);blend=active ? 1-mix : mix;
+ warming+=1;mix>=1 ? (warming=0;active=1-active;);
+);
+wetL=one.l+(two.l-one.l)*blend;wetR=one.r+(two.r-one.r)*blend;
+dry=(pos-8192)&16383;outGain=10^(slider8/20);
+spl0=(slider11 ? inL[dry]-wetL : wetL)*outGain;
+spl1=(slider11 ? inR[dry]-wetR : wetR)*outGain;
+pos=(pos+1)&16383;
+@gfx 900 516
+ui_start(900,516,"Smooth",0x56d6bc);
+
+box(18,54,864,240,0x16191d);
+label(35,58,160,24,"Gain Reduction",1,ui_accent);
+sprintf(#ui_rng,"%d - %d Hz",slider1,slider2);label(630,58,235,24,#ui_rng,1,ui_text);
+leftX=46+792*log(slider1/20)/log(1100);rightX=46+792*log(slider2/20)/log(1100);
+box(leftX,90,max(0,rightX-leftX),169,0x1c302f);
+j=0;loop(5,y=90+j*42;stroke(46,y,839,y,ui_grid);
+ sprintf(#s,"%d",0-3*j);label(839,y-10,38,20,#s,4,ui_dim);j+=1;);
+i=0;loop(793,
+ x=46+i;at=i*127/792;bin=floor(at);
+ y=90+14*min(12,display[bin]+(display[min(127,bin+1)]-display[bin])*(at-bin));
+ stroke(x,90,x,y,0x295e56);i ? stroke(x-1,prev,x,y,ui_accent);prev=y;i+=1;);
+x=46+792*log(20/20)/log(1100);stroke(x,90,x,258,ui_grid);label(x-24,263,48,23,"20",4,ui_text);
+x=46+792*log(50/20)/log(1100);stroke(x,90,x,258,ui_grid);label(x-24,263,48,23,"50",4,ui_text);
+x=46+792*log(100/20)/log(1100);stroke(x,90,x,258,ui_grid);label(x-24,263,48,23,"100",4,ui_text);
+x=46+792*log(200/20)/log(1100);stroke(x,90,x,258,ui_grid);label(x-24,263,48,23,"200",4,ui_text);
+x=46+792*log(500/20)/log(1100);stroke(x,90,x,258,ui_grid);label(x-24,263,48,23,"500",4,ui_text);
+x=46+792*log(1000/20)/log(1100);stroke(x,90,x,258,ui_grid);label(x-24,263,48,23,"1k",4,ui_text);
+x=46+792*log(2000/20)/log(1100);stroke(x,90,x,258,ui_grid);label(x-24,263,48,23,"2k",4,ui_text);
+x=46+792*log(5000/20)/log(1100);stroke(x,90,x,258,ui_grid);label(x-24,263,48,23,"5k",4,ui_text);
+x=46+792*log(10000/20)/log(1100);stroke(x,90,x,258,ui_grid);label(x-24,263,48,23,"10k",4,ui_text);
+x=46+792*log(20000/20)/log(1100);stroke(x,90,x,258,ui_grid);label(x-24,263,48,23,"20k",4,ui_text);
+
+
+stroke(leftX,90,leftX,258,ui_accent);stroke(rightX,90,rightX,258,ui_accent);
+dot(leftX,90,5,ui_accent);dot(rightX,90,5,ui_accent);
+ui_click && inside(36,80,813,180) ? ui_drag=abs(ux-leftX)<abs(ux-rightX) ? 21 : 22;
+freq=floor(20*1100^((ux-46)/792)+.5);
+ui_drag==21 ? put(1,max(20,min(15000,min(slider2-1,freq))));
+ui_drag==22 ? put(2,min(22000,max(40,max(slider1+1,freq))));
+key(24,462,101,36,"Stereo",slider10==0) ? put(10,0);
+key(129,462,83,36,"Mid",slider10==1) ? put(10,1);
+key(216,462,83,36,"Side",slider10==2) ? put(10,2);
+strcpy(#ui_fft,slider9==0 ? "Drums" : slider9==1 ? "Guitar" : slider9==2 ? "Vocal" : "Master");
+key(351,462,158,36,#ui_fft,0) ? put(9,(slider9+1)%4);
+key(564,462,142,36,"Solo Band",slider12) ? put(12,1-slider12);
+key(710,462,166,36,"Solo Removal",slider11) ? put(11,1-slider11);
+dial(1,65,380,33,"Low","%.0f Hz",20,15000,0.01,1,2000);
+dial(2,175,380,33,"High","%.0f Hz",40,22000,0.01,1,18000);
+dial(3,285,380,33,"Threshold","%.1f dB",-60,0,0.01,0,-20);
+dial(4,395,380,33,"Amount","%.0f%%",0,100,0.01,0,100);
+dial(5,505,380,33,"Focus","%.0f%%",0,100,0.01,0,0);
+dial(6,615,380,33,"Release","%.0f ms",10,1000,0.01,1,300);
+dial(7,725,380,33,"Tilt","%.2f",-1,1,0.01,0,0);
+dial(8,835,380,33,"Output","%.1f dB",-24,24,0.01,0,0);
+(ui_drag==1 || ce_written==1) && slider1>=slider2 ? put(1,slider2-1);
+(ui_drag==2 || ce_written==2) && slider2<=slider1 ? put(2,slider1+1);
+ui_end();
+
+
+

@@ -1,0 +1,10 @@
+EMT 140 Medium 3 and EMT 140 Medium 5
+Impulse responses by Greg Hopkins, Hopkins Media Services, LLC
+Source and license statement https://hopkinsmedia.services/ir
+Collection HopkinsEMT140.zip
+Licensed under Creative Commons Attribution (version unspecified by publisher).
+
+Console changes include filtering, a 20 ms fade at the end of each file,
+level normalization and packing both stereo captures into a 48 kHz, 24-bit
+WAV. Each response retains its original duration and playback speed.
+No endorsement by the creator is implied.

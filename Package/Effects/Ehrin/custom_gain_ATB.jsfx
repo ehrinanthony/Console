@@ -1,0 +1,248 @@
+desc:Console Gain - ATB
+// Generated from atb_channel.jsfx by tools/custom_modules.py
+tags: EQ preamp
+options:maxmem=8192
+slider1:1<0,1,1{Out,In}>-Preamp
+slider2:0<0,1,1{Line,Mic}>-Input Path
+slider3:0<0,10,0.1>-Line Gain (dB)
+slider4:0<0,60,0.1>-Mic Gain (dB)
+slider5:0<0,1,1{Out,In}>-EQ
+slider6:0<-15,15,0.1>-HF (dB)
+slider7:0<0,1,1{12 kHz,8 kHz}>-HF Shelf
+slider8:0<-15,15,0.1>-High Mid (dB)
+slider9:3300<1000,15000,1>-High Mid Frequency (Hz)
+slider10:0<-15,15,0.1>-Low Mid (dB)
+slider11:330<100,1500,1>-Low Mid Frequency (Hz)
+slider12:0<-15,15,0.1>-LF (dB)
+slider13:0<0,1,1{60 Hz,120 Hz}>-LF Shelf
+slider14:0<0,1,1{Out,In}>-80 Hz High Pass
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+options:want_all_kb
+import console_entry.jsfx-inc
+filename:0,custom_gain_ATB.png
+@init
+
+// Track stereo power after removing the actual smoothed drive.
+// One bounded correction for both channels keeps the stereo image intact.
+match_rate=1-exp(-1/(0.15*srate));
+match_slew=1-exp(-1/(0.005*srate));
+level_match=1;
+function match_drive(x,y,l,r,mix) local(target) (
+  ref_power+=match_rate*(x*x+y*y-ref_power);
+  wet_power+=match_rate*(l*l+r*r-wet_power);
+  target=wet_power>0.000000000001 ? min(4,sqrt(ref_power/wet_power)) : 1;
+  level_match+=match_slew*(target-level_match);
+  mix=min(1,max(0,mix));
+  spl0=x+mix*(l*level_match-x);
+  spl1=y+mix*(r*level_match-y);
+);
+// -18 dBFS sine peak = +4 dBu. Primary flux unit is -7 dBu at 20 Hz.
+// Trapezoidal solution of the loaded nonlinear magnetizing branch.
+function primary(x) instance(history) local(rhs,z,z2) (
+  rhs=history+dt*x/ref;
+  z=rhs;
+  loop(3,
+    z2=z*z;
+    z-=(z+dt*z*(.349+z2*(.0586+z2*(-.0143+.00357*z2)))-rhs)/(1+dt*(.349+z2*(.1758+z2*(-.0715+.02499*z2))));
+  );
+  history=2*z-history;
+  z2=z*z;
+  x-ref*z*(.349+z2*(.0586+z2*(-.0143+.00357*z2)));
+);
+// Unity small-signal slope with a rounded transition to finite supply rails.
+function rail(v) local(d) (
+  // Weak closed-loop curvature below the overload knee.
+  v=v*(1-.009*v*v/(1+v*v));
+  d=abs(v)-.78*ceiling;
+  d<=0 ? v : (v<0 ? -1 : 1)*(.78*ceiling+d/sqrt(1+(d/(.22*ceiling))^2));
+);
+// Evaluate the nonlinear residual at twice the sample rate. Keep the
+// linear path undelayed. The two inverting signs include winding polarity.
+function stage(v) instance(last,residue) local(mid,d,y) (
+  mid=(last+v)*.5;
+  d=rail(v)-v;
+  y=v+.25*(residue+d)+.5*(rail(mid)-mid);
+  last=v;residue=d;
+  max(-ceiling,min(ceiling,y));
+);
+function amplifier(v) instance(prev) local(y) (
+  y=v+hf*(prev-v);prev=v;y;
+);
+dt=$pi*20/srate;
+ref=10^(-29/20);
+secondary=10^(19.7/20);
+ceiling=10^(2/20);
+hf=min(.05,.017*(srate/48000)^2);
+smooth=1-exp(-1/(.005*srate));
+wet=slider1;mic=slider2;linegain=10^(slider3/20);
+gang=10^((slider4-19.7)/40);
+@slider
+linegoal=10^(slider3/20);
+ganggoal=10^((slider4-19.7)/40);
+@sample
+wet+=(slider1-wet)*smooth;mic+=(slider2-mic)*smooth;
+linegain+=(linegoal-linegain)*smooth;gang+=(ganggoal-gang)*smooth;
+wet>.00000001 ? (
+  mic>.00000001 ? (
+    // Passive attenuation below transformer gain, then shared amplifier gain.
+    ml=-micL.stage(-coreL.primary(spl0)*secondary*gang)*gang;
+    mr=-micR.stage(-coreR.primary(spl1)*secondary*gang)*gang;
+  ) : (ml=0;mr=0;);
+  vl=ampL.amplifier(outL.stage(spl0*linegain*(1-mic)+ml*mic));
+  vr=ampR.amplifier(outR.stage(spl1*linegain*(1-mic)+mr*mic));
+
+  // The mic transformer feeds two ganged gain stages with finite rails.
+  drive=linegain*(1-mic)+secondary*gang*gang*mic;
+  rms2+=match_slew*(0.5*(spl0*spl0+spl1*spl1)-rms2);
+  trim=min(drive,ceiling/sqrt(max(rms2,0.000000000001)));
+  match_drive(spl0,spl1,vl/trim,vr/trim,wet*min(1,5*(drive-1)));
+);
+@gfx 398 383
+cp_width=398; cp_height=358;
+// Shared panel code, in panel coordinates. No DSP buffers or audio state.
+function cp_hit(n,x,y,w,h) (
+  abs(cp_mx-x)<=w && abs(cp_my-y)<=h ? cp_hover=n;
+);
+function cp_change(n,v) (
+  slider(n)!=v ? (
+    slider(n)=v;
+    slider_automate(2^(n-1));
+  );
+);
+function cp_control(n,kind,lo,hi,step,def,x,y,r) local(amount,v,delta,finish) (
+  cp_hover==n && !cp_active && (cp_press || mouse_wheel) ? (
+    v=slider(n);
+    mouse_wheel ? (
+      v+=sign(mouse_wheel)*max(step,(hi-lo)/(cp_fine?1000:100));
+      mouse_wheel=0; finish=1;
+    ) : kind==1 ? (
+      v=v>=hi ? lo : v+step; finish=1;
+    ) : kind==4 ? (
+      v=cp_mx<x ? lo : hi; finish=1;
+    ) : kind==5 ? (
+      v=(mouse_cap&8) ? hi : 3-floor((cp_my-y+86)/43); finish=1;
+    ) : kind==6 ? (
+      v=floor((cp_mx-x+96)/24); finish=1;
+    ) : (
+      ce_double(-n) ? (
+        v=def; finish=1;
+      ) : (
+        cp_active=n; cp_raw=v;
+      );
+    );
+    cp_change(n,min(hi,max(lo,lo+floor((v-lo)/step+0.5)*step)));
+    finish ? slider_automate(2^(n-1),1);
+  );
+  cp_active==n && !cp_press ? (
+    delta=kind==2 ? cp_dx/(2*r) : kind==3 ? cp_dy/(2*r) : (cp_dy+cp_dx)*cp_scale/200;
+    delta!=0 ? (
+      ce_last=0;
+      cp_raw=min(hi,max(lo,cp_raw+delta*(hi-lo)*(cp_fine?0.15:1)));
+      cp_change(n,min(hi,max(lo,lo+floor((cp_raw-lo)/step+0.5)*step)));
+    );
+  );
+  min(1,max(0,(slider(n)-lo)/(hi-lo)));
+);
+function cp_tile(sx,sy,w,h,x,y,a) (
+  gfx_blit(0,1,a,sx,sy,w,h,cp_x+(x-w/2)*cp_scale,cp_y+(y-h/2)*cp_scale,w*cp_scale,h*cp_scale);
+);
+function cp_line(x,y,u,v) (
+  gfx_line(cp_x+x*cp_scale,cp_y+y*cp_scale,cp_x+u*cp_scale,cp_y+v*cp_scale,1);
+);
+function cp_meter(x,y,w,h,db) local(a,t) (
+  db=max(0,db);
+  t=db<3 ? db : db<7 ? 3+(db-3)/2 : db<10 ? 5+(db-7)/3 : 6+min(2,(db-10)/5);
+  a=.56-.14*t;
+  gfx_set(.13,.09,.06,1);
+  cp_line(x,y+h*.34,x+w*.77*sin(a),y+h*(.42+(74-154*cos(a))/110));
+);
+function cp_dot(x,y,r) (
+  gfx_circle(cp_x+x*cp_scale,cp_y+y*cp_scale,r*cp_scale,1,1);
+);
+function cp_bar(x,y,count,pitch,vertical,db) local(j) (
+  j=0;
+  loop(min(count,max(0,floor(db/2+.5))),
+    gfx_set(1,.3,.1,1);
+    cp_dot(x+(!vertical)*j*pitch,y+vertical*j*pitch,3.7);
+    j+=1;
+  );
+);
+function cp_fader(x,n) local(j) (
+  gfx_set(.88,.89,.88,1);
+  gfx_x=cp_x+(x-43)*cp_scale;gfx_y=cp_y+550*cp_scale;
+  gfx_setfont(2,"Arial",max(10,17*cp_scale));
+  gfx_printf(n==3 ? "%.1f dBFS" : "%.1f dB",slider(n));
+  ce_field(100+n,n,cp_x+(x-47)*cp_scale,cp_y+546*cp_scale,98*cp_scale,26*cp_scale,n==1?0:-48,n==1?48:0,.1,1,0);
+  j=0;
+  loop(min(24,max(0,floor(slider(n+3)/2+.5))),
+    gfx_set(n==1?.46:1,n==1?.89:n==2?.73:.55,n==1?.77:.44,1);
+    gfx_rect(cp_x+(x+48)*cp_scale,cp_y+(152+(n==1?23-j:j)*15.4)*cp_scale,12*cp_scale,12*cp_scale);
+    j+=1;
+  );
+);
+// Retain the panel when input, automation, and visible meters are idle.
+gfx_clear=-1;
+ce_begin();
+cp_clock=time_precise();
+ce_was || !cp_painted || cp_clock-cp_painted>=.5 || gfx_w!=cp_w || gfx_h!=cp_h ||
+ mouse_x!=cp_px || mouse_y!=cp_py || mouse_cap || mouse_wheel || cp_down || cp_active ||
+ cp_old_slider2!==slider2 ||
+ cp_old_slider3!==slider3 ||
+ cp_old_slider4!==slider4 ? (
+ cp_w=gfx_w; cp_h=gfx_h; cp_painted=cp_clock;
+ cp_old_slider2=slider2;
+ cp_old_slider3=slider3;
+ cp_old_slider4=slider4;
+cp_scale=max(.001,min(gfx_w/cp_width,(gfx_h-25)/cp_height));
+cp_x=(gfx_w-cp_width*cp_scale)/2;
+cp_y=max(0,(gfx_h-25-cp_height*cp_scale)/2);
+cp_mx=(mouse_x-cp_x)/cp_scale;
+cp_my=(mouse_y-cp_y)/cp_scale;
+cp_dx=(mouse_x-cp_px)/cp_scale; cp_dy=(cp_py-mouse_y)/cp_scale;
+cp_px=mouse_x; cp_py=mouse_y;
+cp_hover=0; cp_press=(mouse_cap&1) && !cp_down;
+cp_down=mouse_cap&1; cp_fine=mouse_cap&8;
+!cp_down && cp_active ? (slider_automate(2^(cp_active-1),1); cp_active=0;);
+gfx_set(.075,.08,.09,1); gfx_rect(0,0,gfx_w,gfx_h);
+gfx_getimgdim(0,cp_iw,cp_ih);
+
+cp_iw>0 ? (
+gfx_blit(0,1,0,0,0,398,358,cp_x,cp_y,398*cp_scale,358*cp_scale);
+cp_hit(3,111,183,43,43);
+cp_hit(4,287,183,43,43);
+cp_hit(2,199,286,45,18);
+cp_f=cp_control(3,0,0,10,0.1,0,111,183,43);
+cp_tile(2,364,100,100,111,183,(cp_f-.5)*4.65);
+cp_f=cp_control(4,0,0,60,0.1,0,287,183,43);
+cp_tile(106,364,100,100,287,183,(cp_f-.5)*4.65);
+cp_f=cp_control(2,1,0,1,1,0,199,286,45);
+cp_tile(210+floor(cp_f*1+.5)*94,364,90,36,199,286,0);
+cp_hover && !ce_edit ? cp_pin=cp_hover; cp_read=cp_active?cp_active:cp_pin; gfx_setfont(1,"Arial",14);gfx_set(.89,.9,.9,1);gfx_x=10;gfx_y=gfx_h-20;
+!cp_read ? gfx_drawstr("Shift: Fine    /    Double-Click Knob Or Fader To Reset, Value To Edit");
+cp_read==2 ? (
+gfx_drawstr("Input Path    ");
+slider2==0.0 ? gfx_drawstr("Line");
+slider2==1.0 ? gfx_drawstr("Mic");
+ce_found=0;
+ce_option(2,0.0,"Line");
+ce_option(2,1.0,"Mic");
+ce_field(2,2,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+cp_read==3 ? (
+gfx_printf("Line Gain (dB)    %.2f",slider3);
+ce_field(3,3,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,10,0.1,1,0);
+);
+cp_read==4 ? (
+gfx_printf("Mic Gain (dB)    %.2f",slider4);
+ce_field(4,4,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,60,0.1,1,0);
+);
+ce_end();
+) : (gfx_set(1,.7,.4,1);gfx_x=10;gfx_y=10;gfx_drawstr("Panel Missing - Reinstall Console");
+!cp_fallback ? slider_show(slider2,1);
+!cp_fallback ? slider_show(slider3,1);
+!cp_fallback ? slider_show(slider4,1);
+cp_fallback=1;);
+);

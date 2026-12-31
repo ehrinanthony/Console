@@ -11,3 +11,6 @@
 
 # Preserve release payload bytes so manifest hashes also match fresh clones.
 Package/** -text
+
+*.ttf binary
+*.sh text eol=lf

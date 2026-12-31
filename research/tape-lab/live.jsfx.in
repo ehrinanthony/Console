@@ -1,0 +1,401 @@
+desc:Console - Tape Machine
+tags:tape saturation
+options:maxmem=65536
+options:gmem=EhrinConsoleTapeFlux1
+slider1:0<0,21,1{CONFIGS}>Machine
+slider2:0<-12,12,.01>Input (dB)
+slider3:0<-12,12,.01>Output (dB)
+slider4:100<0,100,.1>Mix (%)
+slider5:0<-10,10,.01>Bias (dB)
+slider6:0<-6,6,.01>Low Trim (dB)
+slider7:0<-6,6,.01>High Trim (dB)
+slider8:.022<0,.35,.001>Wow (%)
+slider9:.011<0,.25,.001>Flutter (%)
+slider10:0<0,1,1{Off,On}>Noise
+slider11:0<0,1,1{Off,On}>Adjacent Track Crosstalk
+slider12:0<0,1,1{Studio,Physical}>Mode
+slider13:0<0,4,1{Auto,Off,dbx,B,C}>Noise Reduction
+slider14:0<0,3,.01>Wear
+slider15:35<0,100,.1>Reel Position (%)
+slider16:2<0,2,1{Input,Sync,Repro}>Monitor
+slider17:0<0,1,1{Off,On}>Auto Gain
+slider18:0<0,8,1>Shared Machine
+slider19:1<1,24,1>Tape Track
+slider20:0<0,1,1{Mono,Stereo}>Assignment
+slider21:1<0,1,1{Off,On}>Link Trims
+slider22:0<-9,9,.1>Reference Trim (dB)
+slider23:100<0,250,.1>Memory (%)
+slider24:1<1,65535,1>-Transport Seed
+slider25:-90<-90,36,.01>-VU
+slider26:0<0,16777215,1>-Shared Reel ID
+slider27:0<0,4095,1>-Master Bank Offset
+slider28:0<0,255,1>-dbx Track Mask
+slider29:0<0,340,1>-Overflow Ring Start
+slider30:0<0,2,1{Profile,Line,Mic}>The Mic - Source
+slider31:0<0,2,1{Profile,Off,On}>The Mic - Peak Limiter
+slider32:0<0,2,1{Profile,Off,On}>The Mic - Dolby B Encode
+slider33:0<0,2,1{Profile,Off,On}>The Mic - Dolby B Decode
+slider34:100<0,100,.1>The Mic - Battery (%)
+slider35:0<0,100,.1>The Mic - Blend Mic (%)
+slider36:-1<-3600,1000000,.000001>-VU Position
+slider37:-1<-3600,1000000,.000001>-VU History Position
+slider38:-90<-90,36,.01>-VU History
+in_pin:Left
+in_pin:Right
+in_pin:Blend Mic (Channel 3)
+out_pin:Left
+out_pin:Right
+
+@init
+function dbgain(x) ( exp(.11512925465*x); );
+function section(i,f,q,g,kind) local(c,w,cs,a,n,u) (
+ c=i*5;w=2*$pi*min(f,srate*.46)/srate;
+ cs=cos(w);a=sin(w)/(2*q);u=exp(g*.0575646273);
+ kind==0 ? (
+  n=1/(1+a/u);c[0]=(1+a*u)*n;c[1]=-2*cs*n;c[2]=(1-a*u)*n;
+  c[3]=c[1];c[4]=(1-a/u)*n;
+ ) : (
+  n=1/(1+a);c[0]=(1-kind*cs)*.5*n;c[1]=2*kind*c[0];c[2]=c[0];
+  c[3]=-2*cs*n;c[4]=(1-a)*n;
+ );
+);
+function eq(x) instance(bank) local(c,h,y) (
+ c=0;h=bank;
+ loop(8,
+  y=x*c[0]+h[0]; h[0]=c[1]*x-c[3]*y+h[1];h[1]=c[2]*x-c[4]*y;
+  x=y;h+=2;c+=5;
+ );x;
+);
+function ampstage(x,ceiling) local(q) (
+ q=x/ceiling;q*=q;q*=q;
+ x/sqrt(sqrt(1+q));
+);
+function head(x) instance(d1,d2,d3,d4) local(y,h) (
+ y=ampstage(x,recclip);
+ y=y/(1+abs(y*knee)^power)^(1/power);
+ y+=even*knee*y*y;
+ memory>0 ? (
+  h=y*knee;
+  d1=max(h-r1,min(h+r1,d1));d2=max(h-r2,min(h+r2,d2));
+  d3=max(h-r3,min(h+r3,d3));d4=max(h-r4,min(h+r4,d4));
+  y+=memory*(.35*d1+.32*d2+.22*d3+.11*d4-h)/knee;
+ );
+ ampstage(y,repclip)-x;
+);
+// Half-band interpolation and decimation on the nonlinear residual only.
+function printTape(x) instance(a,b,c,d,e,f,g,h,i,j,l,m,n,o,p,aa,ab,ac) local(mid,odd,delta,y) (
+ mid=.6013*(c+d)-.12536*(b+e)+.02541*(a+f)-.00135*(x+g);
+ odd=this.head(mid);
+ delta=this.head(c);
+ y=g+.5*ac+.30065*(l+m)-.06268*(j+n)+.012705*(i+o)-.000675*(odd+p);
+ p=o;o=n;n=m;m=l;l=j;j=i;i=odd;
+ ac=ab;ab=aa;aa=h;h=delta;
+ g=f;f=e;e=d;d=c;c=b;b=a;a=x;
+ y;
+);
+function band(x,decode,corner,threshold) instance(env,low) local(r,a,g,s,u,q) (
+ r=env/threshold;a=exp(-min(2.64,corner*(1+r)));g=a*2.16227766/(1+r*r);
+ s=decode?(x+g*low)/(1+g):x;
+ u=a*(s-low);low=s-u;q=abs(u)>env?fast:slow;env=q*env+(1-q)*abs(u);
+ decode?s:s+g*u/a;
+);
+function codec(x,decode) instance(energy,bt,lp,pre) local(v,y,z,q) (
+ nr==2 ? (
+  !decode ? (pre+=shelf*(x-pre);x+=x-pre;);
+  v=max(.034,min(8,sqrt(2*energy)));
+  y=decode?x*v:x/v;z=decode?x:y;
+  bt+=bottom*(z-bt);lp+=top*(z-bt-lp);
+  q=lp*lp>energy?attack:release;energy=q*energy+(1-q)*lp*lp;
+  decode ? (pre=(2*(1-shelf)*pre+shelf*y)/(2-shelf);y=(y+pre)*.5;);
+  y;
+ ) : nr==3 ? this.first.band(x,decode,bcorner,.042)
+ : nr==4 ? (
+  decode ? this.first.band(this.second.band(x,1,ccorner,.013),1,ccorner,.075)
+         : this.second.band(this.first.band(x,0,ccorner,.075),0,ccorner,.013);
+ ) : x;
+);
+// Bounded analog shelf H(s)=(1+s*T)/(1+s*T/G), bilinear transform.
+// Encode and inverse networks share coefficients but have separate capacitor states.
+function rc(x,a,b) instance(x1,y1) local(y) (
+ y=((1+a)*x+(1-a)*x1-(1-b)*y1)/(1+b);
+ x1=x;y1=y;y;
+);
+// 550 service manual figs 9, 10.1. Normalize mic/line to the same
+// working level. Approximate the AC coupled transistor pair and headroom.
+function micamp(x) instance(dc,hfmic) local(y) (
+ dc+=micpole*(x-dc);
+ hfmic+=micband*(x-dc-hfmic);
+ y=ampstage(hfmic,micrail);
+ y+.002*y*y/(1+.1*y*y);
+);
+// Per-channel shunt limiter ahead of the encoder. Step 11: +4 dB
+// sine at 1 kHz loses 1 dB. Detector timing is an estimate.
+function peaklimit(x) instance(pk) local(a) (
+ a=abs(x);
+ pk=a>pk ? pk+limatk*(a-pk) : pk*limrel;
+ x/max(1,(pk/limref)^.8);
+);
+function record(x) instance(lo,hi,level) local(v,y,weight,shaped) (
+ v=x*drive;
+ portable ? (
+  micmode ? v=this.micamp(v);
+  v+=center;
+  limiting ? v=this.peaklimit(v);
+ );
+ v=this.enc.codec(v,0);
+ v=this.recLF.rc(v,lfa,lfb);
+ v=this.recHF.rc(v,hfa,hfb);
+ y=this.printTape(v);
+ y=this.repHF.rc(y,hfb,hfa);
+ y=this.repLF.rc(y,lfb,lfa);
+ y=this.eq(y);
+ // Level-dependent record/replay envelope fitted to Audio tables and B77 HS review.
+ id==8 || id==5 ? (
+  level+=avgpower*(2*(x*drive)^2-level);
+  weight=min(1,max(0,(sqrt(max(0,level))-.1)*hotspan));
+  shaped=this.hotHF.rc(y,0,hfhot);
+  id==8 ? shaped=this.hotLF.rc(shaped,0.0001,lfhot)*(-1)+shaped;
+  y+=weight*(shaped-y);
+ );
+ lo+=lf*(y-lo);hi+=hf*(y-hi);
+ y+lo*lowgain+(y-hi)*highgain;
+);
+// Model LF field spread and HF coupling of adjacent head elements.
+// The filtered feed is taken before any injection to prevent regeneration.
+function fringeSignal(x) instance(spread,feed) (
+ spread+=fringepole*(x-spread);feed+=feedpole*(x-feed);
+ (x+fringegain*spread+hfbleed*(x-feed))*normbleed;
+);
+function poleReal(p,w) local(a) (
+ a=1-p;p*(1-a*cos(w))/(1+a*a-2*a*cos(w));
+);
+function poleImag(p,w) local(a) (
+ a=1-p;-p*a*sin(w)/(1+a*a-2*a*cos(w));
+);
+// Shared ring indexed by group, physical track number, and absolute frame.
+// Each slot has its own source heartbeat and each sample carries a project /
+// configuration key and timeline stamp. Reject stale or mismatched frames.
+function publish(base,x) local(a) (
+ a=base+16+(frame&8191)*3;
+ gmem[a]=0;
+ gmem[a+1]=frame;gmem[a+2]=x;
+ gmem[a]=identity;
+);
+function alive(base) instance(prev,miss) local(now) (
+ now=gmem[base];
+ miss=prev==now ? miss+samplesblock : 0;
+ prev=now;
+ miss<=max(1,shift) && gmem[base+1]==identity;
+);
+function receive(base) local(a,t,y) (
+ t=frame-shift;a=base+16+(t&8191)*3;
+ gmem[a]==identity && gmem[a+1]==t ? (
+  y=gmem[a+2];gmem[a]==identity && gmem[a+1]==t ? y : 0;
+ ) : 0;
+);
+function tickslot(base) (
+ gmem[base+1]=identity;
+ gmem[base]+=1;
+);
+
+function delayRead(x,buf,lag) local(u,f,a,b,c,d) (
+ buf[ptr]=x;u=floor(lag);f=lag-u;
+ b=buf[(ptr-u)&8191];c=buf[(ptr-u-1)&8191];
+ a=buf[(ptr-u+1)&8191];d=buf[(ptr-u-2)&8191];
+ b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
+);
+function noise() (rng=(rng*16807)%2147483647; (rng/1073741824-1)*hiss;);
+left.bank=128;right.bank=160;cfg=-1;ptr=0;counter=0;
+lf=1-exp(-2*$pi*160/srate);hf=1-exp(-2*$pi*5500/srate);
+fast=exp(-1/(.0015*srate));slow=exp(-1/(.065*srate));
+attack=exp(-1/(.004*srate));release=exp(-1/(.075*srate));
+shelf=1-exp(-2*$pi*2200/srate);bcorner=2*$pi*1250/srate;ccorner=2*$pi*370/srate;
+ballistic=1-exp(-1/(.13*srate));smooth=1-exp(-1/(.008*srate));pdc_bot_ch=0;pdc_top_ch=2;
+// Private meter history above the audio delay lines (end at 50176).
+vuHead=0;vuCount=0;
+@slider
+id=floor(slider1+.5);
+portable=id>=18;
+concert=id>=20;
+micmode=slider30==0?concert:slider30==2;
+limiting=slider31==2;
+encodeB=slider32==0?concert:slider32==2;
+decodeB=slider33==0?id==20:slider33==2;
+flatbat=portable && slider12>.5 ? (1-slider34*.01)^3 : 0;
+micrail=dbgain(17-4*flatbat);
+micpole=1-exp(-2*$pi*12/srate);micband=1-exp(-2*$pi*34000/srate);
+limatk=1-exp(-1/(.0001*srate));limrel=exp(-1/(.33*srate));limref=dbgain(2.75);
+
+cfg!=id ? (
+ cfg=id;
+ MODELDATA
+ portable ? (
+  // Hi-Fi Choice issue 1 pp.74-75, Maxell UD and chrome.
+  ferric=id==18;
+  k0=ferric?.455294:.414775;p0=ferric?2.83824:2.02879;even=.001;tilt=0;amount=.009;width=1;
+  tapevel=47.625;capstan=1.25;roller=6;core=11;outer=24;thickness=concert?.012:.016;
+  sep=36;snr=ferric?40.5:46.25;native=0;dbx_ok=0;dolby_ok=1;
+  hfus=ferric?120:70;lfus=3180;shelfdB=5;recdB=19;repdB=18;
+  fringe=85;fringegain=1.6;hfbleed=.48;sepHz=1000;slots=2;
+  section(0,40,.7071,0,-1);section(1,ferric?16500:15500,.8,0,1);
+  section(2,10000,1.35,ferric?-3.31:-2.08,0);
+  section(3,15000,2,1.2,0);
+  section(4,100,1,0,0);section(5,250,1,0,0);
+  section(6,500,1,0,0);section(7,1000,1,0,0);
+ );
+);
+// The response fit describes the full small-signal round trip.
+hfa=2*srate*hfus*.000001;hfb=hfa/dbgain(shelfdB);
+lfb=2*srate*lfus*.000001;lfa=lfb*.94;
+recclip=dbgain(recdB-4*flatbat);repclip=dbgain(repdB-3*flatbat);
+fringepole=1-exp(-2*$pi*fringe/srate);
+feedpole=1-exp(-2*$pi*6500/srate);
+wref=2*$pi*sepHz/srate;
+breal=1+fringegain*poleReal(fringepole,wref)+hfbleed*(1-poleReal(feedpole,wref));
+bimag=fringegain*poleImag(fringepole,wref)-hfbleed*poleImag(feedpole,wref);
+normbleed=1/sqrt(breal*breal+bimag*bimag);
+phys=slider12>.5;
+nr=slider13==0?native:slider13;
+id==9 ? nr=2; // 244 full-time dbx
+nr==1 || (nr==2 && !dbx_ok) || (nr>=3 && !dolby_ok) ? nr=0;
+nr==2 && (id==6 || id==13) ? (knee=.3508;power=2.31953;) : (knee=k0;power=p0;);
+id==8 ? (knee=nr==4?.301:.23;power=nr==4?1.86933:2;);
+id==9 ? knee=nr==2?.51:.406;
+postleak=nr==2 && (id==6 || id==13) ? .074 : 0;
+avgpower=1-exp(-1/(.035*srate));
+hotspan=id==5?.4146:1.111111;
+lfhot=1/tan($pi*(nr==4?22:23)/srate);
+hfhot=id==5?.54/tan($pi*min(.44,16000/srate)):
+      (nr==4 ? .47/tan($pi*min(.45,22700/srate)) : 1.016/tan($pi*min(.45,16000/srate)));
+bottom=1-exp(-2*$pi*(id==6||id==13?22:65)/srate);
+top=1-exp(-2*$pi*(id==6||id==13?18500:9500)/srate);
+r1=.025*width;r2=.075*width;r3=.18*width;r4=.35*width;
+memory=phys*amount*slider23*.01;
+td=dbgain(18+slider2+slider22+.24*slider5);
+to=dbgain(-18+(slider17?-slider2:slider3)-slider22-.24*slider5);
+tm=slider16==0?0:slider4*.01;
+tl=dbgain(slider6)-1;th=dbgain(slider7-.17*slider5-(slider16==1 && (id<=4 || id==12) ? 1.7 : 0))-1;
+tn=slider10*dbgain(-snr)*1.224745;tx=slider11*dbgain(-sep);
+pad=phys?floor(.005*srate):0;pair=slider20>=.5;
+slot=floor(slider19+.5);
+// Zero preserves the normal Auto/Off/On switch. A stereo assignment can
+// straddle the 388 bank boundary or end on a sync track.
+mask=(id==6 || id==13 || id==10 || id==14) ? floor(slider28+.5) : 0;
+nrL=mask ? ((mask & (1 << (slot-1))) ? 2 : 0) : nr;
+nrR=mask ? ((mask & (1 << (slot-1+pair))) ? 2 : 0) : nr;
+split388=mask && (id==6 || id==13);
+portable ? (
+ nrL=nrR=encodeB?3:0;
+ tn*=dbgain(2*flatbat);
+);
+postL=split388 ? (nrL==2 ? .074 : 0) : postleak;
+postR=split388 ? (nrR==2 ? .074 : 0) : postleak;
+groupid=floor(slider18+.5);
+shared=groupid>0 && groupid<=8 && slider26>0 && slider11 && slot>=1 && slot+pair<=slots;
+identity=1+floor(slider26+.5)*64+id*2+phys;
+stride=24600;
+// First 192 rings belong to the original eight groups. Keep overflow
+// banks separate, including at the boundary of a two-track deck.
+bankoffset=floor(slider27+.5);
+ringstart=(groupid-1)*24+bankoffset;
+bankoffset>0 && groupid==1 ? ringstart=192+bankoffset-slots
+ : bankoffset+slots>24 ? ringstart=slider29>=192 ? floor(slider29+.5) : 340;
+shared=shared && ringstart>=0 && ringstart+slots<=340;
+slotbase=(ringstart+slot-1)*stride;
+!shared ? shift=0;
+pdc_delay=7+pad+shift;
+phase=slider18>0?slider18*1.37:slider24*.373;
+rng<=0?rng=slider24+1;
+!ready ? (drive=td;outgain=to;mix=tm;lowgain=tl;highgain=th;hiss=tn;leak=tx;ready=1;);
+@block
+slider25=max(-90,min(36,21.0103+10*log10(max(.000000000001,vu))));
+// Publish project time with the measured output. A second, older sample
+// fills the UI history at transport start when FX have already run ahead.
+// Neither tap changes the audio path or the reported plug-in latency.
+slider36=play_position;
+play_state&1 ? (
+  vuLag=min(4095,floor(.2*srate/samplesblock+.5));
+  vuHead=(vuHead+1)&4095;
+  50176[vuHead]=play_position;
+  54272[vuHead]=slider25;
+  vuRead=(vuHead-min(vuLag,vuCount))&4095;
+  slider37=50176[vuRead];
+  slider38=54272[vuRead];
+  vuCount=min(4095,vuCount+1);
+) : (vuCount=0;slider37=play_position;slider38=slider25;);
+play_state&1 ? counter=play_position*srate;
+frame=floor(counter+.5);
+exchange=0;
+shared ? (
+ get_host_placement(chainpos,hostflags);
+ // One compensated device block keeps the result independent of track order.
+ samplesblock<=4096 ? shift=max(shift,samplesblock);
+ pdc_delay=7+pad+shift;
+ exchange=(hostflags&7)==0 && (play_state&1) && samplesblock<=4096;
+);
+exchange ? (
+ frame!=expected || priorID!=identity || oldbase!=slotbase ? (
+  primed=0;
+  lower.prev=slot>1 ? gmem[slotbase-stride] : 0;
+  upper.prev=slot+pair<slots ? gmem[slotbase+(pair+1)*stride] : 0;
+ );
+ priorID=identity;oldbase=slotbase;expected=frame+samplesblock;
+ tickslot(slotbase);pair ? tickslot(slotbase+stride);
+ leftslot=slotbase-stride;rightslot=slotbase+(1+pair)*stride;
+ fromleft=slot>1 && lower.alive(leftslot);
+ fromright=slot+pair<slots && upper.alive(rightslot);
+) : (primed=0;priorID=0;);
+@sample
+drive+=smooth*(td-drive);outgain+=smooth*(to-outgain);mix+=smooth*(tm-mix);
+lowgain+=smooth*(tl-lowgain);highgain+=smooth*(th-highgain);
+hiss+=smooth*(tn-hiss);leak+=smooth*(tx-leak);
+lag=pad;
+phys ? (
+ time=counter/srate;
+ fill=min(1,slider15*.01+time*tapevel*thickness/($pi*(outer*outer-core*core)));
+ rad=sqrt(core*core+fill*(outer*outer-core*core));
+ wr=tapevel/rad;wc=tapevel/capstan;wp=tapevel/max(.1,roller);
+ drift=slider8*.01*(.68*sin(2*tapevel*time/(rad+sqrt(core*core+slider15*.01*(outer*outer-core*core)))+phase)/wr
+                     +.37*sin(4.7*time+phase*3)/4.7);
+ drift+=slider9*.01*(sin(time*wc+phase)/wc+.22*sin(time*wc*3+phase)/(wc*3)
+                    +(roller>0?.47*sin(time*wp+phase*2)/wp:0));
+ // Regulated motor: only a small slow wander near exhaustion.
+ flatbat>0 ? drift+=flatbat*.00045*sin(time*2.1+phase);
+ lag+=max(-pad+2,min(pad-2,drift*srate*(1+slider14)));
+);
+counter+=1;
+dl=delayRead(spl0,1024,pdc_delay);dr=delayRead(spl1,9216,pdc_delay);
+portable ? center=blend.micamp(spl2*drive)*slider35*.01;
+nr=nrL;
+split388 ? (knee=nr==2?.3508:k0;power=nr==2?2.31953:p0;);
+yl=left.record(spl0);
+nr=nrR;
+split388 ? (knee=nr==2?.3508:k0;power=nr==2?2.31953:p0;);
+yr=right.record(spl1);
+phys ? (yl=delayRead(yl,17408,lag);yr=delayRead(yr,25600,lag););
+// Delay this strip's clean return by the same amount as its neighbors.
+shift>0 ? (
+ exchange ? (
+  pair ? (publish(slotbase,yl);publish(slotbase+stride,yr);)
+       : publish(slotbase,(yl+yr)*.5);
+ );
+ yl=delayRead(yl,33792,shift);yr=delayRead(yr,41984,shift);
+);
+groupid>0 ? (
+ outsideL=outsideR=0;
+ exchange && primed>=shift ? (
+  fromleft ? outsideL=receive(leftslot);
+  fromright ? outsideR=receive(rightslot);
+ );
+ pair ? (srcL=outsideL+yr;srcR=outsideR+yl;)
+      : (srcL=srcR=outsideL+outsideR;);
+) : (srcL=yr;srcR=yl;);
+primed+=1;frame+=1;
+bleedL=leak*left.fringeSignal(srcL);
+bleedR=leak*right.fringeSignal(srcR);
+nr=portable?(decodeB?3:0):nrL;wl=(left.dec.codec(yl+bleedL+noise(),1)+postL*bleedL)*outgain;
+nr=portable?(decodeB?3:0):nrR;wrout=(right.dec.codec(yr+bleedR+noise(),1)+postR*bleedR)*outgain;
+spl0=dl+mix*(wl-dl);spl1=dr+mix*(wrout-dr);
+vu+=(max(spl0*spl0,spl1*spl1)-vu)*ballistic;
+ptr=(ptr+1)&8191;
+

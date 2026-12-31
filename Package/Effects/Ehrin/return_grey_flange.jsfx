@@ -1,0 +1,29 @@
+desc:Grey Flange (Console Return)
+tags:modulation stereo
+slider1:5<0,10,0.01>Manual
+slider2:5<0,10,0.01>Width
+slider3:5<0,10,0.01>Speed
+slider4:5<0,10,0.01>Regen
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+import return_flanger.jsfx-inc
+
+@init
+setup(0);
+phase=0;
+
+@slider
+speed=slider3/10;
+manual=slider1/10;
+width=slider2/20;
+feedbackTarget=slider4*.095;
+
+@sample
+phase+=.05*200^speedControl.follow(speed)/srate; phase-=floor(phase);
+triangle=1-4*abs(phase-.5);
+sweep(min(1,max(0,center.follow(manual)+triangle*span.follow(width))),feedbackControl.follow(feedbackTarget));
+spl0=left.process(spl0,0);
+spl1=right.process(spl1,1024);

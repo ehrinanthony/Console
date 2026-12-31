@@ -1,6 +1,16 @@
 {
-  "version": "6.48",
+  "version": "7.0",
   "files": [
+    {
+      "path": "CLAP/ConsoleFX.clap",
+      "bytes": 46016000,
+      "sha256": "4385237b005fae35ff69525c706031f7b11b0f78a9c82b96c3f278c179a525fa"
+    },
+    {
+      "path": "CLAP/ConsoleTape.clap",
+      "bytes": 375296,
+      "sha256": "aa767652d4b3f44120a7e52e466d741c98385b54834cdcde71b63cc166c0fc95"
+    },
     {
       "path": "ColorThemes/Ehrin Stage Mixer.ReaperThemeZip",
       "bytes": 1517121,
@@ -12,19 +22,9 @@
       "sha256": "7bb0ee1b60d07d59e35c060ac9014e70cbe26c991390d80707ec1f6f03ccabfd"
     },
     {
-      "path": "Effects/Ehrin/channel_dynamics.jsfx",
-      "bytes": 2477,
-      "sha256": "d3a9b7912e2a0fd255850eb4f1f26f3da939e97c16a4d9ebebd8f74cf21fe784"
-    },
-    {
-      "path": "Effects/Ehrin/console80_channel.jsfx",
-      "bytes": 9479,
-      "sha256": "91fb31af3c1a63d2d4e716651dfa9145393f0c2b6e30545c915c5114eaf5bf4d"
-    },
-    {
-      "path": "Effects/Ehrin/console80_sub.jsfx",
-      "bytes": 10921,
-      "sha256": "686f97857e6d6b5a435fec725f3917280cc078014410e8abb572f8291295a956"
+      "path": "Effects/Ehrin/737_curves.txt",
+      "bytes": 596488,
+      "sha256": "d722313a0684053d4b89340519de71c4148b49a040658f955b58a351830ce7fe"
     },
     {
       "path": "Effects/Ehrin/console_detector_table.txt",
@@ -32,139 +32,804 @@
       "sha256": "9c5150c2999e8958b275f95c92bf05d42f6a6b4c73e088f877985bc7707b1682"
     },
     {
-      "path": "Effects/Ehrin/console_eq.jsfx",
-      "bytes": 89044,
-      "sha256": "37313aea39cbb0aab28d93897ac092f32d7900bb60e7bb623e8a0bf919e58976"
+      "path": "Effects/Ehrin/console_entry.jsfx-inc",
+      "bytes": 2769,
+      "sha256": "3d52b9c6ebfd1a215d7092e0da0c6f9ebfb7f1d816be3236440834b53c900499"
     },
     {
-      "path": "Effects/Ehrin/console_filters.jsfx",
-      "bytes": 16838,
-      "sha256": "eb68345cc1366ed734492fc8314042a26234f682500bc5f35f2cbb4ea9da608b"
+      "path": "Effects/Ehrin/console_saturation.jsfx-inc",
+      "bytes": 1629,
+      "sha256": "105c8052c10a1d3043810a243c84e6e524eb7b21b376971b7d1f4eba7d797880"
     },
     {
-      "path": "Effects/Ehrin/sub_master.jsfx",
-      "bytes": 84188,
-      "sha256": "719cbd7ac63877f5cbfe0bbaebd4e576d9324f073098bbde21474458fb09ce62"
+      "path": "Effects/Ehrin/console_studio.jsfx-inc",
+      "bytes": 3977,
+      "sha256": "20a7978b0d1fff81c4f5f3c4a260a2b853aec9ba6c56d3a330ab86dad928da05"
     },
     {
-      "path": "Effects/Ehrin Classics/176-Bus.jsfx",
-      "bytes": 2438,
-      "sha256": "1970bfc5356cf0d65298bb3f15904d95eb6c59ff8b397ad24f26da9517866ba4"
+      "path": "Effects/Ehrin/Console_Tape.jsfx",
+      "bytes": 33015,
+      "sha256": "3a073a20137ec041700fea0ed7c624973c9b29ce2d0552f2d1d7c6e54f831659"
     },
     {
-      "path": "Effects/Ehrin Classics/2254-Bus.jsfx",
-      "bytes": 2602,
-      "sha256": "fdb3ef5bd957ee819ac25e4d488569160dd5be4fb56d4e0db4d71d00e9f00b7c"
+      "path": "Effects/Ehrin/custom_comp_1176.jsfx",
+      "bytes": 10965,
+      "sha256": "78e41b4449dfe35fba4cf22778df45ff0ee0bc6c61e66c3b57f0d5b841776df3"
     },
     {
-      "path": "Effects/Ehrin Classics/2448-EQ.jsfx",
-      "bytes": 30408,
-      "sha256": "0d79e0c060b8d534700e3270f77df9296118d46a9150a9afec36fed8aec96f20"
+      "path": "Effects/Ehrin/custom_comp_1176.png",
+      "bytes": 306209,
+      "sha256": "c716583b3e4aefbc2f8dc1029d001823c7c845562feadf7d819dc08fb03b0998"
     },
     {
-      "path": "Effects/Ehrin Classics/2448-Filters.jsfx",
-      "bytes": 6415,
-      "sha256": "9fb0fc68e93406d1b93ad5f2a13811a657f88d665508f2dd64ebb9bd8ec2a898"
+      "path": "Effects/Ehrin/custom_comp_130.jsfx",
+      "bytes": 10404,
+      "sha256": "1ff76d6d283b325dac687ed1de96aa9b5577fa3e1241f1d45e04e065da74b025"
     },
     {
-      "path": "Effects/Ehrin Classics/2448-Gain.jsfx",
-      "bytes": 1419,
-      "sha256": "1a95b4b52981bccbfe50b50efd6d83a90b86c22dae4da025cf42656fcfd401fb"
+      "path": "Effects/Ehrin/custom_comp_130.png",
+      "bytes": 403867,
+      "sha256": "cb3dcca5a0a6e3d1259bd51bf17442f1bb6de902fa7b7b942ba9dc8772ba948c"
     },
     {
-      "path": "Effects/Ehrin Classics/2448-Input.jsfx",
-      "bytes": 1788,
-      "sha256": "1ac032a2c78d35621a621a12ce160ee007f396ea61a7598b2ba0478f2219589d"
+      "path": "Effects/Ehrin/custom_comp_160.jsfx",
+      "bytes": 9558,
+      "sha256": "95abecb02336a3d92a0237b83e71e0c49dce4edab444666f5bc285a3e9f11e92"
     },
     {
-      "path": "Effects/Ehrin Classics/2500-Bus.jsfx",
-      "bytes": 3308,
-      "sha256": "c9a76791295d893f8e6fad522bc5b13b5ae5ec351d89907b819b4c5a7802d611"
+      "path": "Effects/Ehrin/custom_comp_160.png",
+      "bytes": 282449,
+      "sha256": "40308061af30fca6635326dcc4c04cebaa1389074a4c8fd512865997f3509258"
     },
     {
-      "path": "Effects/Ehrin Classics/4000-Jensen-Input.jsfx",
-      "bytes": 31696,
-      "sha256": "2459a4a03e7a337a968570b821b1a8c30547f69cda76e58bdf03cd22005f0eaa"
+      "path": "Effects/Ehrin/custom_comp_176.jsfx",
+      "bytes": 8881,
+      "sha256": "ef8fb2c83c541bb3debd17f11510d7858273620335307fc6ce6744bb1e09b709"
     },
     {
-      "path": "Effects/Ehrin Classics/610-Input.jsfx",
-      "bytes": 1787,
-      "sha256": "d4ad2903d250e1410adea56369a730cca2b3f6e940645b7128c819108bcbc260"
+      "path": "Effects/Ehrin/custom_comp_176.png",
+      "bytes": 469424,
+      "sha256": "4cf290556d384240b77d5ccee8ff837706131d12bc981dd680dfcaf8eb5df9dd"
     },
     {
-      "path": "Effects/Ehrin Classics/610A-EQ.jsfx",
-      "bytes": 6989,
-      "sha256": "09cb265a490d2212224676d39fd0fb7513b76681ac102636c7fc2f997aab0a06"
+      "path": "Effects/Ehrin/custom_comp_1973.jsfx",
+      "bytes": 21576,
+      "sha256": "9c6db780f6d30c56befc31e0e2fc498e886f9e999241639d5bcd336022eeb9dd"
     },
     {
-      "path": "Effects/Ehrin Classics/80-Filters.jsfx",
-      "bytes": 6451,
-      "sha256": "81a194aab6eebc2b9361878501466c2836ebb10e5979c7137d9777e467a220ff"
+      "path": "Effects/Ehrin/custom_comp_1973.png",
+      "bytes": 616665,
+      "sha256": "58834272a601d5ef30d7dca773bc3fc9afe795c86a12a123c7cc5420acca2771"
     },
     {
-      "path": "Effects/Ehrin Classics/80-Gain.jsfx",
-      "bytes": 1415,
-      "sha256": "a94a550cf63788896e4946148f1e7357073f57c4c43d3d2928ab235fa86336bd"
+      "path": "Effects/Ehrin/custom_comp_2254.jsfx",
+      "bytes": 9476,
+      "sha256": "c6a01ca3361e8e9b37895ce740d9f85dfc60d01a6b2d643b847a08a56321119d"
     },
     {
-      "path": "Effects/Ehrin Classics/8024-EQ.jsfx",
-      "bytes": 9135,
-      "sha256": "1eb1c76005723ed6a45f07a9f4ee7fb8f849155fd0d524530f5ed1c76d9a5ab1"
+      "path": "Effects/Ehrin/custom_comp_2254.png",
+      "bytes": 372949,
+      "sha256": "968e09461965b828a0317f71dc57446fd8bab02d6075fd489c9b28124516706c"
     },
     {
-      "path": "Effects/Ehrin Classics/8024-Input.jsfx",
-      "bytes": 1786,
-      "sha256": "eb92571187cf331a2bb1dac840a8a69c1fabe2d76121ab42176ce2573ffbddc3"
+      "path": "Effects/Ehrin/custom_comp_2500.jsfx",
+      "bytes": 13580,
+      "sha256": "8f49567ba25b967c7349997ab55de52080bf5ab1a37cf9f499cbf37a2654f3e3"
     },
     {
-      "path": "Effects/Ehrin Classics/A-Range-EQ.jsfx",
-      "bytes": 10336,
-      "sha256": "e1cb60839a6ee75bd09487acd61da1f5457ebb652e9d8ce21f5659f0e4203999"
+      "path": "Effects/Ehrin/custom_comp_2500.png",
+      "bytes": 266109,
+      "sha256": "a45250da3d375ca4383cc1d0624a252f94492612b75286d9f9d9369dee49bde1"
     },
     {
-      "path": "Effects/Ehrin Classics/A-Range-Filters.jsfx",
-      "bytes": 6699,
-      "sha256": "93f287db224cf9e989526e9d58cd89d404785fe6c7e82b12e943ee89e5cd8850"
+      "path": "Effects/Ehrin/custom_comp_33609___C.jsfx",
+      "bytes": 13350,
+      "sha256": "fe3427259370e50c1106f70d3e265ecfb159f968249d4405fceed447bc1cd654"
     },
     {
-      "path": "Effects/Ehrin Classics/A-Range-Gain.jsfx",
-      "bytes": 1420,
-      "sha256": "4d41e9ce56af9e3f758aab3fddec6714485fad7303c849efcabcaf4afaec42e0"
+      "path": "Effects/Ehrin/custom_comp_33609___C.png",
+      "bytes": 388042,
+      "sha256": "b373f953b33637e186fd6b0219d31e7e905f8dd32bf03ba35ab83ae579322ecb"
     },
     {
-      "path": "Effects/Ehrin Classics/A-Range-Input.jsfx",
-      "bytes": 1789,
-      "sha256": "b399ca6815432790735741e8166af09678107f6e189abf267b289645e1d6ef26"
+      "path": "Effects/Ehrin/custom_comp_4000.jsfx",
+      "bytes": 12391,
+      "sha256": "b33eed21126ad118903e48521a969b5c10091238eecb720657926a2cc5900f96"
     },
     {
-      "path": "Effects/Ehrin Classics/CB9146-Bus.jsfx",
-      "bytes": 2358,
-      "sha256": "c29377720d83444fc22c3d37520b94d479b1f04d089e756f5d72cacfee25f7fa"
+      "path": "Effects/Ehrin/custom_comp_4000.png",
+      "bytes": 309967,
+      "sha256": "90170370360adc053c0a53012dd4109ae415d856981d3850e219002a964b82ce"
     },
     {
-      "path": "Effects/Ehrin Classics/ISA-Filters.jsfx",
-      "bytes": 6592,
-      "sha256": "f9813b020589f821200cb8ab18014c86550543de51da9aa9eb5659f53452d18b"
+      "path": "Effects/Ehrin/custom_comp_5-Band_Comp.jsfx",
+      "bytes": 7490,
+      "sha256": "75c8018ef199198db1c45d8525f5f97c3bfe22e0fee02d930473957b346be35e"
     },
     {
-      "path": "Effects/Ehrin Classics/ISA-Gain.jsfx",
-      "bytes": 1706,
-      "sha256": "2ddf64f042370ec6810d14322f70432b7477d35e5b8a4e8a6665b7e31ffcee7e"
+      "path": "Effects/Ehrin/custom_comp_670.jsfx",
+      "bytes": 10386,
+      "sha256": "cc24f531d953d50fd6d79aaec853420bd1d7d6ba3a025f05c993db53724ed5e6"
     },
     {
-      "path": "Effects/Ehrin Classics/ISA-Input.jsfx",
-      "bytes": 2056,
-      "sha256": "bc56678d7a9acb9b2e556881578446e23fd8e38444c90c021103b01fd1ed88fa"
+      "path": "Effects/Ehrin/custom_comp_670.png",
+      "bytes": 570475,
+      "sha256": "60475995ac5a7e60dffcf8371f627b7ee13c1bdda55c737c760140391716f6dc"
     },
     {
-      "path": "Effects/Ehrin Classics/ISA110-EQ.jsfx",
-      "bytes": 10383,
-      "sha256": "55197f537130df301d192ce8a2fffc399518ce9625e4697334774bdc2412cee6"
+      "path": "Effects/Ehrin/custom_comp_737.jsfx",
+      "bytes": 24048,
+      "sha256": "c8f37440f4fef9336932834cc1aa14f5ccf05992c26dbe256085a8c53e3a9e67"
     },
     {
-      "path": "Effects/Ehrin Classics/ISA130-Bus.jsfx",
-      "bytes": 2756,
-      "sha256": "3a08289e6ac9351d8526e67f5367c60aa81bd1641ad5aa2caf84c8de17108b78"
+      "path": "Effects/Ehrin/custom_comp_737.png",
+      "bytes": 298580,
+      "sha256": "dc2d112763ee40f6f22e9deca63a439b075623bdb4989a639807191de27662af"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_9146.jsfx",
+      "bytes": 8619,
+      "sha256": "bd476bb7abfa53d2c86c46545689fb540a157fa470a947054dfd290c14d5e016"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_9146.png",
+      "bytes": 287171,
+      "sha256": "116faa23862239b7a07a13b39bcc113fca99a0a0792957296d746222e07b2b16"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Abbey.jsfx",
+      "bytes": 7814,
+      "sha256": "9fdc097667530e0949a30f1749a62d66cd9a6ab5fbf85dbffbd87edb3d35e876"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Abbey.png",
+      "bytes": 194321,
+      "sha256": "86ab1d7a70a4415453749a6417f38e16dad7f75c19cfd7fee93837eb3119f93b"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Alpha.jsfx",
+      "bytes": 16280,
+      "sha256": "0915d30bc401970721117ad0d21ae7f20447e07cc6f9752219495e5fb2132294"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Alpha.png",
+      "bytes": 647601,
+      "sha256": "166957906b2d2e98123824a253d7e82dd3deb8f9a66c79554939a735d1273085"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_CL_1B.jsfx",
+      "bytes": 11481,
+      "sha256": "660052dac9e6db63fee6389befe107198afc834574feeef1eda972edda5ad3af"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_CL_1B.png",
+      "bytes": 414280,
+      "sha256": "35b4a4f6202ab837665c59b219c78771f078d623a03b2a9dbeb6d9cac5b00bdc"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Compactor.jsfx",
+      "bytes": 7730,
+      "sha256": "2a397b432be1f6b84e1549e6f23a3f584d704b011ee17a0603ae2ad5cc40d40b"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Compactor.png",
+      "bytes": 238837,
+      "sha256": "39334a12d09b85dc09bfa303cc795b3344a04b66449af23ac2cefe3d6b982140"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_De-Esser.jsfx",
+      "bytes": 1904,
+      "sha256": "0753f49c27410ab13715d56d0b3572aebf653cc5ffcb3d4aa3156dfaed51ae33"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_G-Bus.jsfx",
+      "bytes": 25634,
+      "sha256": "9914a8555fabe09a7219abddc5a64cd6a01265adfdde9622c86348afa41dc974"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_G-Bus.png",
+      "bytes": 335399,
+      "sha256": "8fcdbd8928f5dc63427b304d54228319fa871ee130f45f40b65188bc07aa6774"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_LA-2A.jsfx",
+      "bytes": 10995,
+      "sha256": "e0f4d664e3b005e8187aaf5296fc135a94150fa732305d4998cf8afc585476cc"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_LA-2A.png",
+      "bytes": 488342,
+      "sha256": "f39a08c34ae831b28537c68feb88543a980f35c1d4004294c1b24fe2daa78f35"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Shadow.jsfx",
+      "bytes": 14274,
+      "sha256": "783a9f219f46d44c9c825b47fe128ac0aff32d7e083bfbb943f04af08e6e4e14"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Shadow.png",
+      "bytes": 602918,
+      "sha256": "9a969d5a58ea48f6748aaead809d058c67ef9ea67d55882b4e94e98a4b5d0d51"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_SMC_2BM.jsfx",
+      "bytes": 49448,
+      "sha256": "b51deebbd62daf0d8351564f89092ab66f85281902a0d368a9256d34d9b3cf4e"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_SMC_2BM.png",
+      "bytes": 941535,
+      "sha256": "2290fb275ce3c28d23d7212825eccef40b0127930162db3e27a9aa084e715743"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Stressor.jsfx",
+      "bytes": 20425,
+      "sha256": "ce890f1edf82e4c78fe70d77dcbada0f6ac0db4dd1a6cc9ab17a86eb9feddd7e"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Stressor.png",
+      "bytes": 221523,
+      "sha256": "b0cc0ebafb289697d0b71ede82355d345882a90c6247deb03acef49d1a95c314"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_TG12413.jsfx",
+      "bytes": 12918,
+      "sha256": "43916a7ad70628aa8f953488c55862f835948c77c14d2f4785616b70608bc8d6"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_TG12413.png",
+      "bytes": 512665,
+      "sha256": "48ce2f59e093939d42b74ac4b56d2d1b9ee453ab6e04279f1bdfb84970328e60"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Transient_Shaper.jsfx",
+      "bytes": 1412,
+      "sha256": "7e9b8e86b289f84d9cb2b8badfce5e97439aad604d685bddc9ca37d71ed70968"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_True_Peak_Limit.jsfx",
+      "bytes": 5803,
+      "sha256": "e162ac35fd351e484764d969f91f2d6b0ff4fa5487c2e6d990efe6f0a7914d58"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Variable_Mu.jsfx",
+      "bytes": 10763,
+      "sha256": "3df395a26ba41dc35faa764e9b47a32091fb09c4b6b799cbd3f15480a9f21c10"
+    },
+    {
+      "path": "Effects/Ehrin/custom_comp_Variable_Mu.png",
+      "bytes": 513376,
+      "sha256": "c3212a3433877dec163d968d79e7315ae760d14aeb59e55b8a8b7648ebf92ea9"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_1073.jsfx",
+      "bytes": 16463,
+      "sha256": "963ec83092b3a996e39eec8ae4e627acb7b9043389cbe027c1b58b27eabcba0e"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_1073.png",
+      "bytes": 322966,
+      "sha256": "633bdb2e9ec1e4046b4b0d14ba83e67c5c1084d2da8dc0a73e2e7237939d177c"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_550.jsfx",
+      "bytes": 49404,
+      "sha256": "bb00936e2ae3b2979162637d8798f780238fbf50c0c51d801d42e6837f948581"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_550.png",
+      "bytes": 756337,
+      "sha256": "086dff29a0581189758d67440e75d7f3c8f87bd939825cd23d35fa7675a33ac7"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_560.jsfx",
+      "bytes": 15529,
+      "sha256": "8ba033cd3351cc8ab21209380a2582e6fb00dafdfaa518f0fec2c23bbd69e34f"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_560.png",
+      "bytes": 182201,
+      "sha256": "c3f0504984d57e552d00bd88dbe0ac3e4d50d88a9d9094293531d34b9d9148a0"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_610-A.jsfx",
+      "bytes": 12991,
+      "sha256": "9fce5f0ca86d5ef399e6c29961eb54f3b46fb33cb3e6010e226961af02e120f3"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_610-A.png",
+      "bytes": 229685,
+      "sha256": "92fa57f1d6abf88bda6f89d18b790a4f1854b2f50af2f7f84584eafad7d82766"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_7-Band_Parametric_EQ.jsfx",
+      "bytes": 6618,
+      "sha256": "a840ac4fd83a4cb333b7119460386ab5d7585e440522fa48c766e00b8ecb4547"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_737.jsfx",
+      "bytes": 15598,
+      "sha256": "363058331c5367a2dc74a5cceff718159869053d5a70f4c1aac87dbf9d86c615"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_737.png",
+      "bytes": 391891,
+      "sha256": "1a5c51289685413b522d4386919a9482efb465d599eb07c15aeb635951dd00f0"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_901_II.jsfx",
+      "bytes": 17165,
+      "sha256": "8f4936235e5fc2acfea314cd16d678dfb28452168773bcd87d182a0ba03733e8"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_A-Range.jsfx",
+      "bytes": 19158,
+      "sha256": "bbc9fa035873178a94738394d1995421499f57f9c921b583da94d5d5ad64bdc4"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_A-Range.png",
+      "bytes": 339781,
+      "sha256": "09a63adab32cdb90492afcf6d0d9cf46a1237c6b9b462325bc702e7a0be9a6c3"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Abbey.jsfx",
+      "bytes": 7007,
+      "sha256": "6962bd700eb2870a7bcf10f644e76bc47dbc1a1234c630ca87566d6da365695b"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Abbey.png",
+      "bytes": 173321,
+      "sha256": "65594006a04c33a80c4040e20e22c7f363f179326dd491355c4b8b0e419db324"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_ATB.jsfx",
+      "bytes": 12149,
+      "sha256": "4e7610a0f71b1ccc3264419d55a8e8cd0ffcc884ab6364fbee9ae6bbb7563f5c"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_ATB.png",
+      "bytes": 328081,
+      "sha256": "ed8569624139371e4d5e0325dacd11d402de09cecd62e354b863e5fbe2e1d32a"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_BAX.jsfx",
+      "bytes": 13045,
+      "sha256": "8d4c04b454846684f78a743653605247a69c3cb7315d54013d40027a5312227f"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_BAX.png",
+      "bytes": 222415,
+      "sha256": "dee475b9b9ba27e46e8959e7f71c83da55e92d0c7c8ba112b26dc7fadfdfff4f"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Black.jsfx",
+      "bytes": 86353,
+      "sha256": "cb5e892c3c00042d59929fcc9fd6585f42bdde930ee1cfdbe274f625f2bcd126"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Black.png",
+      "bytes": 394828,
+      "sha256": "a1acbca3e03e69ba6433b8eab80c71b4b076cdfaab3173f5dfa043ab21e2454d"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Brown.jsfx",
+      "bytes": 86353,
+      "sha256": "399fa861c0bcc7522fd6f180bc471a5d9e5388559a6c70e54d83e5552724004d"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Brown.png",
+      "bytes": 396231,
+      "sha256": "aad301e2fb5713674fd057c85af31722b781347b9b2cfb22aab6d94b1bcbfeca"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_EQP-1A.jsfx",
+      "bytes": 10916,
+      "sha256": "ca7bc1e24eaef63ffd2ab38037bce21699871f67529381bc56ce674634b3ae57"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_EQP-1A.png",
+      "bytes": 612074,
+      "sha256": "fe162c64091ba092ef042e10f6b49d7f313999f48bce1f61134ec30711970f2d"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Exciter.jsfx",
+      "bytes": 10024,
+      "sha256": "58ff0b0a28ee1a68c03ba0d30edd85a46c8ae3041c5c1340955f1a9fb315613c"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Exciter.png",
+      "bytes": 244312,
+      "sha256": "3a5ad19209d4c08a2e4a10f5928c1152e827281dd9283139e2b6eb78925c269d"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_ISA_110.jsfx",
+      "bytes": 20659,
+      "sha256": "ae19505f64246bc25403e7ef947b651031454fc4d5e47c6cd672e9f7cca03758"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_ISA_110.png",
+      "bytes": 583091,
+      "sha256": "ceeaa6d02db18d0f8093cbfb26868018244cfac549874cdbd58f78476a98e946"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_nvelope.jsfx",
+      "bytes": 11503,
+      "sha256": "3297bc451e1038a472f6a95ec4f24e8c966a9b19fe3e0c377c20d8d82b30acb7"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_nvelope.png",
+      "bytes": 264237,
+      "sha256": "cba33154e4bd3b3f9e96b09cecf4b78ffc52f08537307669a16c222010989ea4"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Pink.jsfx",
+      "bytes": 85906,
+      "sha256": "be3653b30962cf7c0320abbd21fb82eb0cab98bcc4f6726bbd16608d972f3858"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Pink.png",
+      "bytes": 395836,
+      "sha256": "819fade771a476586b2a342e59f1f6f54cf03107e7dc26a12d5244d767c8c2f2"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_Smooth.jsfx",
+      "bytes": 8629,
+      "sha256": "900963739a0d671a971fac77b71a53d192b7757d939fc310b8174b2c7772b498"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_UV.jsfx",
+      "bytes": 16281,
+      "sha256": "5d19b32b973620942544db78e9059a70532ce48efe5fcd8a3e878aaf8916939a"
+    },
+    {
+      "path": "Effects/Ehrin/custom_eq_UV.png",
+      "bytes": 398218,
+      "sha256": "e4650eee60ae0a4dbefc0cf6d4d126f78c2c6c7af46f0292eafffcb636bee87f"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_737.jsfx",
+      "bytes": 10495,
+      "sha256": "832f3c11d614b5e758726f9e6378d96dc65197b473afff997d2284293aef3597"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_737.png",
+      "bytes": 155451,
+      "sha256": "f3a4725102d791a6dc10eed6ab2356dc063420b06f3d4028dda40c3f02cc3392"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_80.jsfx",
+      "bytes": 11877,
+      "sha256": "2dc34b51c7095b6be40be41066cf5b045bc1dbe5bb32ea8b1930da746d35a2aa"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_80.png",
+      "bytes": 150437,
+      "sha256": "7aeb74325d8c8ccd7b4f001297a42ef6a82d0a8a70f95ea419a4a58cdad4ef45"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_A-Range.jsfx",
+      "bytes": 15420,
+      "sha256": "7768c544f9f3c6132d467647198ab5c4aaa982e17ccada28e52aef73b4d47cb1"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_A-Range.png",
+      "bytes": 165868,
+      "sha256": "48d50d46ae299630840cb2cfd3f974826ad80759d177a03481cb6515aa9aab66"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Abbey.jsfx",
+      "bytes": 6715,
+      "sha256": "3c662c9497fbe92589267964a210d85fdfe61455b0c6ef9cab36c5fec2019dd8"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Abbey.png",
+      "bytes": 132124,
+      "sha256": "974ae9bcaa7255bfa4c8f07124fb14b59ea651587bb4889581f209764fa97e59"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Black.jsfx",
+      "bytes": 23205,
+      "sha256": "82f4becc14a8530598ededff54a3fcf363efbd8859e8b7ce852840808e41b2b5"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Black.png",
+      "bytes": 195846,
+      "sha256": "f70b7384279605b8ddd1568c697ef9e85eb6d47134caa09dd5cac26577547d6e"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Brown.jsfx",
+      "bytes": 23205,
+      "sha256": "56eb26d7d18f7bd9ecb326d0c4bebae1d93b9da8b528c985907e9fee033e9b82"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Brown.png",
+      "bytes": 199923,
+      "sha256": "5ae9f513301c630c537231fbfcb60dca6dc39606c7d4d18c5b2f204fce1964f7"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Gate_Exp.jsfx",
+      "bytes": 27924,
+      "sha256": "15f9274a02e0a501468e156e75aba06f1f79d1e96631456f53d2fd45e46f3ed0"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Gate_Exp.png",
+      "bytes": 306225,
+      "sha256": "c9ce270a8f6dd61d0385a0bb767be04d13bdd03d1cba5b92cec61495e5d5ae4b"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_ISA.jsfx",
+      "bytes": 13511,
+      "sha256": "a106af2da74d58934ebc752766d08a7d495ffc48347f6d6f120f23845f38d96e"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_ISA.png",
+      "bytes": 228042,
+      "sha256": "2835db2976cda8d1c3e507a3738b3bd9ae6bdfc105a922b98f232d65074e4169"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Mid_Side.jsfx",
+      "bytes": 1231,
+      "sha256": "cefcba43d91efee6b517dd3b949c52ee0c662c5a27a3d4217c45a29d144e6302"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Pink.jsfx",
+      "bytes": 22893,
+      "sha256": "bb453369114df9547efc007f96caf0c7b8295863b306c07713395eff9e40f2ef"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Pink.png",
+      "bytes": 199589,
+      "sha256": "a60c493ff48b29beaba1d84e7a64420bf44520da87ddfc205102338779b05a14"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Sine_Kick.jsfx",
+      "bytes": 3225,
+      "sha256": "0d090af8de236821bc592793384d52b5dfdb2b214b4be55bbc709d3a09606ac9"
+    },
+    {
+      "path": "Effects/Ehrin/custom_filters_Stereo_Width.jsfx",
+      "bytes": 2425,
+      "sha256": "f17a38345e73974e6c443b089f54672855d59f44967fe07064361f8f06e51133"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_2448.jsfx",
+      "bytes": 7431,
+      "sha256": "7c727990f8cd59fdafecfc23c7c172caa4e6157e92aa39466e22bacec123deb3"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_2448.png",
+      "bytes": 169454,
+      "sha256": "d7a2d2d6012239e8154b55ed2caa3b1102eb51ee777e3b6c85975b6e6d67fc9a"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_610.jsfx",
+      "bytes": 7731,
+      "sha256": "bb810cde1092ef3b1851cb6872183cf53034743123942d0595995e59646fa78e"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_610.png",
+      "bytes": 157272,
+      "sha256": "11cec3ccbbb3d3a46399a100e0da2384ea8fde90a2d287d65aedf1da11b9ff55"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_737.jsfx",
+      "bytes": 12833,
+      "sha256": "5296f3aa0022b60f2fd2c5bb0c9b6ef97f1b1c720dc44dba717a28f3875cabb2"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_737.png",
+      "bytes": 223807,
+      "sha256": "971e940ba008f36d154d6d98af54e189297376ab354caf4b8c1b86051000fe44"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_737_Output.jsfx",
+      "bytes": 9148,
+      "sha256": "73a390cc94ae86ce2f3dece79f425f084f2e1a045633bb786ee9d2d88a9eab78"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_737_Output.png",
+      "bytes": 226652,
+      "sha256": "6fbfcbceb4736ec1eb1b7dc2e922b437bcb206c249040bb4470d46e52d3bf6d9"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_80.jsfx",
+      "bytes": 7425,
+      "sha256": "da4bfe33ff7ee7047649fc89956a8d84176a001e6fcccd2b100164ce8783ee80"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_80.png",
+      "bytes": 177245,
+      "sha256": "3bdafde8dee59669fc5721005b1c1299e04a418a5a84f2866652f7652118a1f5"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_A-Range.jsfx",
+      "bytes": 7438,
+      "sha256": "e4e8246ad4c7f7a6939e7a359c0c98369f3bc54ab4353a2c5dc52932e1fc7b1f"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_A-Range.png",
+      "bytes": 179779,
+      "sha256": "54c0680c3e5cc2482631c1f2d9c47014c00ebcbd652355bec13230975daeb929"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_Abbey.jsfx",
+      "bytes": 7543,
+      "sha256": "e29e38d07724f4e522ed0e3ac460aa22f4f23b956d5d8aa764a5aac1fd2475c0"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_Abbey.png",
+      "bytes": 244492,
+      "sha256": "f4b58221490bae07a433c7438359ce1e391016e76243ccaeae65b3a9f27b3d53"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_ATB.jsfx",
+      "bytes": 9110,
+      "sha256": "9ca9708d4f2ff37ea2d532ba4161c8de96be551fe297e5f026bc8cde8a363e54"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_ATB.png",
+      "bytes": 167768,
+      "sha256": "13320b307002e9225669f12ea4ce0dc24e61b0ade9bfd8319a0d7e0f01e052bc"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_Clipper.jsfx",
+      "bytes": 1549,
+      "sha256": "3008209ebdabbde5b9a209eb580547c164d26a0727aa5e2a9009d8d7d1550c7b"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_Color.jsfx",
+      "bytes": 1223,
+      "sha256": "3dc70879d42f0391fae6f7b076b4e69736c8c919cfc68d7a948d7004d203daab"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_ISA.jsfx",
+      "bytes": 7414,
+      "sha256": "257cc2a71279b15f8d2693b0995c725abee2c2b513723d0b98710ec3ee1e9c2d"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_ISA.png",
+      "bytes": 209791,
+      "sha256": "8a4ab4ec635d1e72d66a8984fad657fb6ec5882e6e44f957a995570beb15319a"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_Jensen.jsfx",
+      "bytes": 37208,
+      "sha256": "68d2a6a3dcccbc88e28a863a31d7f7aabbae32c49cf8f286b743991fc48d5b5c"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_Jensen.png",
+      "bytes": 168276,
+      "sha256": "dbceccda8340ed26a8c27a4609c6a82873e7235d958e23593f609328949eaed1"
+    },
+    {
+      "path": "Effects/Ehrin/custom_gain_Transformer_Saturation.jsfx",
+      "bytes": 2563,
+      "sha256": "cb9f9f6b19ddcdf05462fd686c7476a732b93a09cea9d52e7b3705e84a4cbf27"
+    },
+    {
+      "path": "Effects/Ehrin/custom_tape_Vintage_Exciter.jsfx",
+      "bytes": 1963,
+      "sha256": "ec41db0724cfae227a41331a36bd41761a003ba6c7390a4a6aa7a5cd3bc76da2"
+    },
+    {
+      "path": "Effects/Ehrin/Hopkins-EMT140-LICENSE.txt",
+      "bytes": 533,
+      "sha256": "3a141f0e9a398ba8e2c520e775deb72dcd5ed63519988dd1bc9d87b291e98e80"
+    },
+    {
+      "path": "Effects/Ehrin/Hopkins_EMT140.wav",
+      "bytes": 3474476,
+      "sha256": "124ba009c80d11596090ed5f7773a9d9ef8e4cbe7c2eff5a10ccda2f9ba8c913"
+    },
+    {
+      "path": "Effects/Ehrin/OpenAIR-Hall-LICENSE.txt",
+      "bytes": 1061,
+      "sha256": "ceb23b528e62276d21cdbac0929cdcf5ff1158794ce0f65883ea33c9f40fb15f"
+    },
+    {
+      "path": "Effects/Ehrin/OpenAIR-Room-LICENSE.txt",
+      "bytes": 1277,
+      "sha256": "4705836f552b74e6bbba59952505a19b0bb23e6f4106a2f2a6cecd3f1590b701"
+    },
+    {
+      "path": "Effects/Ehrin/OpenAIR_Hall.wav",
+      "bytes": 2776844,
+      "sha256": "ec6b812171a91005cbe00aff004775ead1217991b247c37698e84696bf10ec49"
+    },
+    {
+      "path": "Effects/Ehrin/OpenAIR_Room.wav",
+      "bytes": 1382444,
+      "sha256": "93558e7118020243739af8c2aeb77c06db78a118b8a3d5cd70e271cda15d2c5b"
+    },
+    {
+      "path": "Effects/Ehrin/return_adt.jsfx",
+      "bytes": 3293,
+      "sha256": "e198d2bedaf06002322d85ca94acf334c4c69e7f9adacc52fbcd45811b9f6764"
+    },
+    {
+      "path": "Effects/Ehrin/return_dark_reverb.jsfx",
+      "bytes": 2633,
+      "sha256": "67bc28477815686c9e2e46be81b4122d82470cbdb8b93b621d8914abd4b16e88"
+    },
+    {
+      "path": "Effects/Ehrin/return_diffusion.jsfx-inc",
+      "bytes": 2207,
+      "sha256": "465a52b281d443bf8d2500b8f00b28dba2e01666312c32be3bd23420c63f08ed"
+    },
+    {
+      "path": "Effects/Ehrin/return_dimension.jsfx",
+      "bytes": 2342,
+      "sha256": "67f2b753d5220d3f4c37dbc1942a50d0bbef7cb7e94cf00a71064ab1da616221"
+    },
+    {
+      "path": "Effects/Ehrin/return_drumverb.jsfx",
+      "bytes": 4284,
+      "sha256": "6a677675e91a9d56547ea701e8d7e82691e84989ee01474a6dda585f7c2ea009"
+    },
+    {
+      "path": "Effects/Ehrin/return_duck_delay.jsfx",
+      "bytes": 3892,
+      "sha256": "52d709de9fa5accc95c09862c702d9a44b106ff94276603f3e5ed181af70a5bc"
+    },
+    {
+      "path": "Effects/Ehrin/return_ensemble.jsfx",
+      "bytes": 1661,
+      "sha256": "e404d73b5e9d8a04d8d33a3e640da3b88d588ff203cdd0af3a0f836227ecec7e"
+    },
+    {
+      "path": "Effects/Ehrin/return_exciter.jsfx",
+      "bytes": 2520,
+      "sha256": "072069f3a1c296df0f71d23ee176e5675100011e6a8faa55e5f27772dee1ebd9"
+    },
+    {
+      "path": "Effects/Ehrin/return_flanger.jsfx-inc",
+      "bytes": 2855,
+      "sha256": "f2c34423fe121fddf0e570356f05dfeac3d38b06b2b4174a7e2171a493ed3418"
+    },
+    {
+      "path": "Effects/Ehrin/return_grey_flange.jsfx",
+      "bytes": 641,
+      "sha256": "eaee5ac3093536f2c315141d83ad2519d5a431ffc98c695c8e043642d9d154ea"
+    },
+    {
+      "path": "Effects/Ehrin/return_mistress.jsfx",
+      "bytes": 666,
+      "sha256": "3732237d1ad2dc5cc43da53c053ca1b7992fcbd51a8f880508b270a8ba9b6db1"
+    },
+    {
+      "path": "Effects/Ehrin/return_rotary.jsfx",
+      "bytes": 2083,
+      "sha256": "3ae6c1468defcf60fea1aac1a145b7956df31d8749ba2ef1915a3b1c7f3e2fe8"
+    },
+    {
+      "path": "Effects/Ehrin/return_script_phase.jsfx",
+      "bytes": 1863,
+      "sha256": "4aa3dfa113f42d1869efef897ab3cf7a49a07f356f88b117345e73923b0cd603"
+    },
+    {
+      "path": "Effects/Ehrin/return_space.jsfx",
+      "bytes": 12470,
+      "sha256": "9ad6f7617c117b164707a988f7278f152ec9cdef7a5cb46946abee78ab7ef105"
+    },
+    {
+      "path": "Effects/Ehrin/return_univibe.jsfx",
+      "bytes": 2232,
+      "sha256": "727794a2228142df22561d833035b2f41c154de94c64c9ea7cbaefb563b98d26"
+    },
+    {
+      "path": "Effects/Ehrin/Roominator.jsfx",
+      "bytes": 15545,
+      "sha256": "a685b2f9a69eab046bfd82848cdab1947208abb7b0fa00bcd2dfe674c3e808e4"
+    },
+    {
+      "path": "Effects/Ehrin/Roominator.png",
+      "bytes": 11845,
+      "sha256": "38c8f260a3cb6fb48d02637f3b08e11dfdae130867e324acf8b016e6dda675cc"
+    },
+    {
+      "path": "Effects/Ehrin/Tape.jsfx",
+      "bytes": 2133,
+      "sha256": "4de4700bfad755a21c3165cc649c7f8fecec4ee97060db35f8c924ce96328e9b"
     },
     {
       "path": "Install Console.cmd",
@@ -173,13 +838,13 @@
     },
     {
       "path": "Install Console.ps1",
-      "bytes": 3537,
-      "sha256": "bf10319151f98b7e796828dc5c248636bc0b26582287ba686f68b91841a5f48d"
+      "bytes": 6198,
+      "sha256": "3ad077f8c47676872c3d01d02ccb5b8ba9bd988dd0954884ec47eefc51b9fda2"
     },
     {
       "path": "Install Ehrin Stage Mixer.lua",
-      "bytes": 7801,
-      "sha256": "6249e97591bac61df5317c475cec94251c7321ba8de70780c8ff12d8f229a29e"
+      "bytes": 278,
+      "sha256": "1f39806114efa8e716e444e72c62a004d6e9c2c40afc2b13b863e75d184c718c"
     },
     {
       "path": "LICENSE",
@@ -187,14 +852,89 @@
       "sha256": "c045c32cd8ac9a8f6cf8b32214559c963c1794c03ded1e6ff384123beb15b35e"
     },
     {
+      "path": "Native Notices/CLAP-LICENSE.txt",
+      "bytes": 1093,
+      "sha256": "da7cee3f00825d45db7cad8e0c65abf150faad60f4acb0ab46137887ba536abe"
+    },
+    {
+      "path": "Native Notices/Hopkins-EMT140-LICENSE.txt",
+      "bytes": 533,
+      "sha256": "3a141f0e9a398ba8e2c520e775deb72dcd5ed63519988dd1bc9d87b291e98e80"
+    },
+    {
+      "path": "Native Notices/Lato-OFL.txt",
+      "bytes": 4407,
+      "sha256": "74ba064d03f1f1c4a952da936c3eb71866c34404916734de3cae73b34357e59e"
+    },
+    {
+      "path": "Native Notices/LICENSE",
+      "bytes": 1091,
+      "sha256": "c045c32cd8ac9a8f6cf8b32214559c963c1794c03ded1e6ff384123beb15b35e"
+    },
+    {
+      "path": "Native Notices/OpenAIR-Hall-LICENSE.txt",
+      "bytes": 1061,
+      "sha256": "ceb23b528e62276d21cdbac0929cdcf5ff1158794ce0f65883ea33c9f40fb15f"
+    },
+    {
+      "path": "Native Notices/OpenAIR-Room-LICENSE.txt",
+      "bytes": 1277,
+      "sha256": "4705836f552b74e6bbba59952505a19b0bb23e6f4106a2f2a6cecd3f1590b701"
+    },
+    {
+      "path": "Native Notices/STB-LICENSE.txt",
+      "bytes": 2631,
+      "sha256": "06f6b081941f054102bfc696d7f09b8905fee176d1ed08d334e4bad5c1d751c2"
+    },
+    {
+      "path": "Native Notices/THIRD_PARTY_NOTICES.md",
+      "bytes": 2525,
+      "sha256": "1251d9e2dd9a311f4df33dd91ff79a2661d85cd463e3eb513f31f17a87d3824c"
+    },
+    {
+      "path": "Native Notices/WDL-NOTICES.txt",
+      "bytes": 10268,
+      "sha256": "d258a89e2d7ce743bb6d32b6643e9e1f87d0afb862a132be002febb8d48436af"
+    },
+    {
       "path": "Processing Notes.md",
-      "bytes": 35036,
-      "sha256": "3d229ec3b5b74b32ac5045351b4a8a885ae8b300ad57eb14cda1a33bc7cf0091"
+      "bytes": 64454,
+      "sha256": "145f44e4b532d50aac024e72dba0aca13ea6b22b10241e59bce21106cb2b2268"
     },
     {
       "path": "Read Me.txt",
-      "bytes": 29509,
-      "sha256": "5d9ef6838650403fea6b79a8d2b4900d6cb45d74eed844976ca17008a4433ec3"
+      "bytes": 45494,
+      "sha256": "98fc01ba002eddbae8096ef6a4c1e47dca4143bca2cd384c134ebccb40d93595"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/abbey_ui.lua",
+      "bytes": 13466,
+      "sha256": "279a5ad1994fe0608be15d4ac8295fae3807bdb8c1de32fdcf553357a690a510"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/atb_caps.lua",
+      "bytes": 2064,
+      "sha256": "24ab7c29c762b0584ec8c0ace31bdada9a4cd2c03bb0ad6621233306c75ba5ab"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/atb_ui.lua",
+      "bytes": 25120,
+      "sha256": "efb3027619e36d27107f030bbcdb9ea5e2dd9f55e5d03d3c482cb12f285957c3"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/avalon_ui.lua",
+      "bytes": 15910,
+      "sha256": "a1bc8e4bf4524103988e2feb46900575569c32765e52074eb55c8f54e3425636"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/bus_curve.lua",
+      "bytes": 5486,
+      "sha256": "a911fa2d70232ac3036bd9d4c32091da5f334c1ccc7991bc39bf659be168ffb0"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/button_center.lua",
+      "bytes": 3255,
+      "sha256": "10539bbc14a7ad97c087966e73d8b42fded48b7eebc11073ccf1728cee245837"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/classic/2448-hardware.png",
@@ -307,6 +1047,36 @@
       "sha256": "89602012e4dee079bdc260fb2a611b76c99c766feeb7304638693303c69f6d3a"
     },
     {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Abbey-effect.png",
+      "bytes": 351475,
+      "sha256": "fe0b96f0b74ccd09eede92444b47b0433b0a2f2aa0507d85b584b2fe2ef2cd8c"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Abbey-lower.png",
+      "bytes": 1654867,
+      "sha256": "5c9eb74778abe670c3bf61c7232dd8c2fa5001f2ea3435fb33ed2493707c6915"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Abbey-master-lower.png",
+      "bytes": 1120512,
+      "sha256": "59ad732dd443d9826cf41e09aa046bd264e8fccdf62cd19f928c1a3296b98d5d"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Abbey-master.png",
+      "bytes": 1310680,
+      "sha256": "84f4e36f65b74fc9d0d2687a0dfa99e9a34f9a5cbf88c5defbead00d759be285"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Abbey-panels.png",
+      "bytes": 1854628,
+      "sha256": "ee2f60891e2a76209824a6183cc8179be9e5021f3c580d182788a5450a252bd6"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Abbey-parts.png",
+      "bytes": 18485,
+      "sha256": "6afdc6f4e99c6d37f6110b2084dacaf922adc20dd89983ddcd777e4f9baaca99"
+    },
+    {
       "path": "Scripts/Ehrin Stage Mixer/classic/API-bus-B-hd1.png",
       "bytes": 611873,
       "sha256": "ebc7a5e3d15824c1b229d4933ddc998be78127deebbc694740af16a3fbefddf4"
@@ -372,6 +1142,41 @@
       "sha256": "dca4a6e009821cab2484b7aab3fbefaad60be5b16a730e2b7584285af38c977f"
     },
     {
+      "path": "Scripts/Ehrin Stage Mixer/classic/ATB.png",
+      "bytes": 680451,
+      "sha256": "bcb0bf11c08960e5c47b60656f965dde4ac8eef6f176230939c490389369288b"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Avalon-bus.png",
+      "bytes": 373091,
+      "sha256": "d6e27dc728b7ae0490b5638dad36d9514778763b5dc7939a91212a644c41d0a2"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Avalon-input.png",
+      "bytes": 614451,
+      "sha256": "efad8bf3bee29c34d8caa59bbec337ac731acd4391154f4b67f1d6532f170094"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Avalon-master.png",
+      "bytes": 511466,
+      "sha256": "a3f2b26fdff24038f6e067ab7e27b04cadef98122d3772d7694cf7809bad79c7"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Console-lenses.png",
+      "bytes": 232529,
+      "sha256": "c281ace03118adb9ae220ec03614b10e35f85f7e2dc279d0cd0254d2523e8c43"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Console-Tape-244.png",
+      "bytes": 2562263,
+      "sha256": "dd6f13c1b7dc271b747304e66534e62c95485deb07a50fd041eb61a0ef62090c"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Console-Tape-500.png",
+      "bytes": 2646275,
+      "sha256": "027c597a9154f81fdf5aa8f5b6c2eb04a9a320dcb959389d17d67ee344841d87"
+    },
+    {
       "path": "Scripts/Ehrin Stage Mixer/classic/ISA-bus-hd1.png",
       "bytes": 1604197,
       "sha256": "42996eb7614fa18487edab1a245d28790de27b2813f631721177ccb31a8d140e"
@@ -417,24 +1222,49 @@
       "sha256": "d14143f7064d1b9cb4d54f5e316f3510683e9d24bbbdeeac2119fdf0e5eee046"
     },
     {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Tape-UI.png",
+      "bytes": 211076,
+      "sha256": "0a7e74a1a61d63c6beeb2d339e3f9d13e8711c8c6e9f9e7999ee8b0f356bb48c"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/tape610.png",
+      "bytes": 4754,
+      "sha256": "ac8b54041eefb75216bdb94907852ede14fdeffea0c423e6d99fe60978cdfaf0"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/tapeISA.png",
+      "bytes": 15390,
+      "sha256": "1e3c76bbe8c9547231c0c8eb6210a8f58b9830c455b4939a5da93bd78af6a62b"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/classic/Vintage-Tape.png",
+      "bytes": 2675413,
+      "sha256": "0d51e56c58ce0e29c257d0a089950a013777ee7816b63e60e016acca585b4927"
+    },
+    {
       "path": "Scripts/Ehrin Stage Mixer/classic_fx.lua",
-      "bytes": 3476,
-      "sha256": "4dd6ade88ff841e8cb9301708e6b4b715bf7d124074a2aae17c52f30d7108b91"
+      "bytes": 2833,
+      "sha256": "e6bb9a2f4f2d6049d54ab51500a99b965b846b101f069fbff1cee7a4522191bd"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/classic_master.lua",
-      "bytes": 9696,
-      "sha256": "cc212235ddf8ffcbbc6d517a909fe6e1e72a1bf475bfcc6169b638c3a15c0d58"
+      "bytes": 10890,
+      "sha256": "8c94ce000ff84e90743b1052b7ace28259726a9dc735c2168a4a2ce477e3dfd6"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/classic_ui.lua",
-      "bytes": 35932,
-      "sha256": "ce590e5ef0f647469ef7a0b5f6e50d3e601db384ade4cb01a270b2ba211fd8b3"
+      "bytes": 49408,
+      "sha256": "a5ad28c5e364f5c1f3568b1a7bdd47cd02694e7ec12f6899bb3a09c2d612c04b"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/click_range.lua",
+      "bytes": 3061,
+      "sha256": "577522c5c66e2bc60b7c132d24867a2095f85853631c13f18721bf2e81a6a707"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/console.lua",
-      "bytes": 26119,
-      "sha256": "f9dd2b84aaa05d1b029bc1b60f7c8dee31df93044f5fab8cbb1793f6ef8b103b"
+      "bytes": 19793,
+      "sha256": "9dfc1316267846db1199d730c93b9a124d84c964ff564ef8e6a0492503dd3975"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/Convert Sub-Master Tracks.lua",
@@ -442,14 +1272,54 @@
       "sha256": "b66e5676d2ca3f014e2e326733853e7098051c5dad87c422e6c60ab56f9b08ca"
     },
     {
+      "path": "Scripts/Ehrin Stage Mixer/custom_catalog.lua",
+      "bytes": 42797,
+      "sha256": "53c3d233e84e83adffd793016290ecb469f5133a953eb33ce63a68c6c4141f54"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/custom_skin.lua",
+      "bytes": 23996,
+      "sha256": "fb87480c362f4f17bfdfcd919abbab2ac53569a57cde2533f69010e5e742cf96"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/custom_ui.lua",
+      "bytes": 42178,
+      "sha256": "13e11f5ed94d4b2d04c0befdbe13a4874a6540defc5307e7c8b710da96b6ee9b"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/drums.lua",
+      "bytes": 23672,
+      "sha256": "3579a4feb6ae91d20a2d6fa480d3f4a6725883bf076488b421a634ace55181fe"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/drums_ui.lua",
+      "bytes": 49565,
+      "sha256": "d9febaa0a29af7ba7a0bdb8e526e886275a6aa3750c6d93789496c0324ae45e7"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/dynamic901.lua",
+      "bytes": 4960,
+      "sha256": "de35fcc394112b1b63fdb8696f2000c07246a9186dbeab8c498554fb12c3cb18"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/effect_models.lua",
+      "bytes": 4681,
+      "sha256": "ed2df485bd239e612d894583b3664003914acea52b6f0c72b1271b6fca5a6deb"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/effect_panel.lua",
+      "bytes": 10272,
+      "sha256": "b7edb4353e4c0219fddae4cb4f6893d769e601ab23e63e54f79295b16fdcf4e8"
+    },
+    {
       "path": "Scripts/Ehrin Stage Mixer/Ehrin Stage Mixer.lua",
-      "bytes": 77131,
-      "sha256": "e5a08dec12da85ced6f96d10bd8cba020626109c03cac187a5057849fc864007"
+      "bytes": 114576,
+      "sha256": "4b84c7413228974fb0f662de346f72b593dc546a968bf4503992e05cd45538cd"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/engine.lua",
-      "bytes": 8908,
-      "sha256": "c9627a0f2ecf9dbac0e10e79cd585e3b82b4e826cba7ca74bd532f72d545c12f"
+      "bytes": 7517,
+      "sha256": "5a2756d4346a78c052176f0f2eb919ac70f06d57718a5682050b2f0939e300a3"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/fader-handle.png",
@@ -457,9 +1327,24 @@
       "sha256": "a8db885ed4f958fafced48ebfff4d33d0c2d6bbf9c2bebd23ce39240cb83a147"
     },
     {
+      "path": "Scripts/Ehrin Stage Mixer/lenses.lua",
+      "bytes": 1647,
+      "sha256": "00eefb584e290192fc99b87708511a6ee363e977b0500e3526e44a30f9c874a4"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/mastering_ui.lua",
+      "bytes": 19421,
+      "sha256": "7052d813283faccb7476673d3a49b8ddc553e6af3ec7b62fea039f0ebe1758a7"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/metal737.lua",
+      "bytes": 3425,
+      "sha256": "c0bf3839319a0a5cbb9e610906bbbd5edfdadb5e2b1a116ae116664a7218839f"
+    },
+    {
       "path": "Scripts/Ehrin Stage Mixer/modes.lua",
-      "bytes": 11990,
-      "sha256": "60dffe8cdafc0f35d4a4207efd34b8019d593b6ea7eb6969b3891e7b63baedb3"
+      "bytes": 19038,
+      "sha256": "d7de92c4552e8552a673b72435b06e7cb144d47ea12596e3fb87923b307dd2a5"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/monitor-sends.png",
@@ -468,48 +1353,193 @@
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/monitor_controls.lua",
-      "bytes": 3837,
-      "sha256": "a2ac9e5c79a524e4e967f87756bccaad89c17b4bd0cc718b1edb7e3de1faa381"
+      "bytes": 3897,
+      "sha256": "c2cc72688e24be22c8d7a38d7a248c92e8db5b50a0fd723c74f35efbbc67b98f"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/monitor_icon.lua",
-      "bytes": 1480,
-      "sha256": "14e29a5024ec5c3b52e1172f1d380251c51891c8687c10d83b1e51db8ef4c400"
+      "bytes": 1682,
+      "sha256": "4953b9cff47c4aaa8a8b7f6fdd1f9ed93d427817ec6d93c3f7da97ae14b0b61e"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/4000.png",
+      "bytes": 179541,
+      "sha256": "6fdb0733ee761840c33d5ad19f9276bf344395d3516b48bb2aa58c1df4aff3d9"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/610.png",
+      "bytes": 338140,
+      "sha256": "b8bf3cfaa02868f88ad6943dd5901289dc4c1810f41ff824645c12ebeb960167"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/80.png",
+      "bytes": 171540,
+      "sha256": "5d3bf5e36e7e872c22ba2d25dc60d01d8ba4cd6523c47a1d061582dcb5261cb1"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/A-Range.png",
+      "bytes": 360757,
+      "sha256": "9812252f1fe080e949188f3b3f3e80a00d12c09c43e1dbdae16c977c90e5fce6"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/Abbey.png",
+      "bytes": 565829,
+      "sha256": "e8f662dbe7e0eedb5f4811ffdf1ab3d28c2eac2ed0b1954ed510b2e13493064d"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/API.png",
+      "bytes": 342179,
+      "sha256": "36b44176ef17ea774e7cc26f04d0ef007af8aafa2ebd9ad7291457a80d420280"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/ATB.png",
+      "bytes": 313354,
+      "sha256": "23dc5c411a4d1c3bed7195583819bdf571a434493ce640523ef744920e58d5d5"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/Avalon.png",
+      "bytes": 701971,
+      "sha256": "64dc6e86aa9f5b422d7e7e7c5be5d291587f8cd3d55b05ace8a3687b0cb703ae"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/Drums.png",
+      "bytes": 272966,
+      "sha256": "9e3bc54a702b2f476a0928644f8c1cf1a507e7a428ea1176499099a26a98fbb4"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/ISA.png",
+      "bytes": 310985,
+      "sha256": "c992e38aba58b9aac1ec3c88af02eb4b822e0bce1c483816b2247b93cc9391a0"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow/Masters.png",
+      "bytes": 341292,
+      "sha256": "4953203a7e49a4c5f4b949bce05573111b2171ca61e27250badadbaffb6de31a"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow.lua",
+      "bytes": 20626,
+      "sha256": "265c79fb6af0d41ab6bf75053e58396ec9f8981f10e3e041751dae38cacafd36"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow_effect.lua",
+      "bytes": 13580,
+      "sha256": "18b58fbd61fa8f6d5338b2bea660ef4302f4032390eca7ebd4a7f8733fbc7a8e"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow_effect_rows.lua",
+      "bytes": 11580,
+      "sha256": "139275ce461dd75643ef0383afd1e948c09a8a839507c631fd588e8d645d07b9"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/narrow_master.lua",
+      "bytes": 18296,
+      "sha256": "a10041865ea64da9b40b1d25750df7bbef15d03ddbd22fe11294c84dee78617e"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/native.lua",
-      "bytes": 4930,
-      "sha256": "d130b27338daaf1714c13dcbcddacb1f6e23e411e3bac22513e6561af32366b8"
+      "bytes": 7319,
+      "sha256": "9df094739137e90f2e44f0b940e3779fcd22861196f435d580868848b7d4fcb6"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/native_fx.lua",
+      "bytes": 15013,
+      "sha256": "6bdc9d57392950a3c83037dfb87af8fd62cea74b4d58dfa4e62dcf2ba09f3513"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/panel_cache.lua",
+      "bytes": 2105,
+      "sha256": "eb29da07ad880aee82c066d32659f56fba7a3bf0971c95d939ef7c57ba1186ff"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/plugin_bypass.lua",
+      "bytes": 2487,
+      "sha256": "3540c206f128927fa0654aeef4f577486234d21c984a630ef37bd583446a6d2b"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/Processing Notes.md",
-      "bytes": 35036,
-      "sha256": "3d229ec3b5b74b32ac5045351b4a8a885ae8b300ad57eb14cda1a33bc7cf0091"
+      "bytes": 60231,
+      "sha256": "289e85acc50d807ba6199992bfe2feedc4e13df69cf3057abf21898b11fa67f6"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/processing_stages.lua",
-      "bytes": 8601,
-      "sha256": "b209f342bb4d68d00de359094b11274b04113784abe60725565e03f482476cd4"
+      "bytes": 7075,
+      "sha256": "42faf9afce04df8c1a2f49126a92a9fae3e69b6eff465b82c4f441dce13d38fd"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/Read Me.txt",
-      "bytes": 30183,
-      "sha256": "4b20bfd8a032cc27fedb0ff529c78e445630797f3f2d6b98a0fd02e708e1c32b"
+      "bytes": 43173,
+      "sha256": "06689046726b65e9f965cc50ee3a8d2b2540d40195c9f11cf409231765883347"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/record_controls.lua",
+      "bytes": 4516,
+      "sha256": "df1ecd7739fd922d9b11a0a297ec3c080de7f3d49652bc5205446bc58e2b822d"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/return_panel.lua",
+      "bytes": 5552,
+      "sha256": "a415f743e90cfac1606a1b3bc89bc47a6fd578432c229fea7cc5198ea527cf6d"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/routing4000.lua",
+      "bytes": 6295,
+      "sha256": "ebc0889e19540bb239acf99fe2582faeb804591c2e15a87dc4f4bff4a67569d6"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/send_view.lua",
+      "bytes": 9895,
+      "sha256": "2682c68573898539e3b939bb8806d75b9abf7083cfea1a7932af60775fd6b598"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/splitter.lua",
+      "bytes": 9210,
+      "sha256": "3148063dedb2983fc4342e4256e9dd7104271cca8cc903794acc8b4761bfeb85"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/ssl4000.lua",
+      "bytes": 12259,
+      "sha256": "c1608795eef5016cef8f7237b5eb82e0e5ac39e955a2d0993cfb74d47d6df17a"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/strip_output.lua",
+      "bytes": 21288,
+      "sha256": "20eeabe1c692216f98d3d6926aa25c833a4d79c3030b5498913c05c54902e2a3"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/studio_modules.lua",
+      "bytes": 4290,
+      "sha256": "d48dce7b88d848b791df1d5caf9c34b4c95792069b89985b1051f0a7507a8621"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/tape_engine.lua",
+      "bytes": 34007,
+      "sha256": "ae2e6c67423c24ecac31769e2f305b320213693e4bef7dd4ceab69fcb00008c0"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/tape_ui.lua",
+      "bytes": 9565,
+      "sha256": "19b832a1ad4f59512e90c490fead07aea7ee6a71117b1877d6179d7680ba756c"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/ui2448.lua",
-      "bytes": 11848,
-      "sha256": "47569a15569713c4d27303e688b8ebb932943abf04e0efc2b77e95b646d40ea2"
+      "bytes": 15352,
+      "sha256": "ef99cfc7e3f5d7844173b530528068940e73f2ad19892dcb4c89305dd6e5016c"
     },
     {
       "path": "Scripts/Ehrin Stage Mixer/ui80.lua",
-      "bytes": 19152,
-      "sha256": "a3e878d4957f4f24d9f81bb0829cd67ddc9d4f3a5b4c2d35bbd33a7d9daecaac"
+      "bytes": 21882,
+      "sha256": "c68ec38b1537d78977d8989e6d080af1bcdd176b7009b5e28bce9a007f6f888a"
+    },
+    {
+      "path": "Scripts/Ehrin Stage Mixer/vintage_tape.lua",
+      "bytes": 15783,
+      "sha256": "326dccbee5c887158f5fedf63ae47abbbebf1605f088b3e37d20158645e38e55"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
-      "bytes": 1079,
-      "sha256": "4e15ed727f99bed27c6ee4dc4177e24cc3f46ceabd1538a095c76660710b89b9"
+      "bytes": 2525,
+      "sha256": "1251d9e2dd9a311f4df33dd91ff79a2661d85cd463e3eb513f31f17a87d3824c"
     },
     {
       "path": "UserPlugins/js_ReaScriptAPI-LICENSE.txt",
@@ -518,8 +1548,8 @@
     },
     {
       "path": "UserPlugins/reaper_console_menu64.dll",
-      "bytes": 221696,
-      "sha256": "af759ebb04949615dfdf2d4c52ebb267bec00bb77211e5b23c7bb9d11dd058bd"
+      "bytes": 179200,
+      "sha256": "a399c411336ca8f489a4b69c9ab53b5a818b31e9319a7a70d077791ab8e22267"
     },
     {
       "path": "UserPlugins/reaper_js_ReaScriptAPI64.dll",
@@ -530,6 +1560,364 @@
       "path": "UserPlugins/Source.txt",
       "bytes": 383,
       "sha256": "677f990c6da8633fbea4b14bb35fa8d20a43ee1f31462de423f03c0744a6a26c"
+    }
+  ],
+  "legacyJSFX": [
+    {
+      "name": "Console_Tape.jsfx",
+      "description": "desc:Console - Tape Machine"
+    },
+    {
+      "name": "custom_comp_1176.jsfx",
+      "description": "desc:Console Comp - 1176"
+    },
+    {
+      "name": "custom_comp_130.jsfx",
+      "description": "desc:Console Comp - 130"
+    },
+    {
+      "name": "custom_comp_160.jsfx",
+      "description": "desc:Console Comp - 160"
+    },
+    {
+      "name": "custom_comp_176.jsfx",
+      "description": "desc:Console Comp - 176"
+    },
+    {
+      "name": "custom_comp_1973.jsfx",
+      "description": "desc:Console Comp - 1973"
+    },
+    {
+      "name": "custom_comp_2254.jsfx",
+      "description": "desc:Console Comp - 2254"
+    },
+    {
+      "name": "custom_comp_2500.jsfx",
+      "description": "desc:Console Comp - 2500"
+    },
+    {
+      "name": "custom_comp_33609___C.jsfx",
+      "description": "desc:Console Comp - 33609 / C"
+    },
+    {
+      "name": "custom_comp_4000.jsfx",
+      "description": "desc:Console Comp - 4000"
+    },
+    {
+      "name": "custom_comp_5-Band_Comp.jsfx",
+      "description": "desc:Console Dynamics - 5-Band Comp"
+    },
+    {
+      "name": "custom_comp_670.jsfx",
+      "description": "desc:Console Comp - 670"
+    },
+    {
+      "name": "custom_comp_737.jsfx",
+      "description": "desc:Console Comp - 737"
+    },
+    {
+      "name": "custom_comp_9146.jsfx",
+      "description": "desc:Console Comp - 9146"
+    },
+    {
+      "name": "custom_comp_Abbey.jsfx",
+      "description": "desc:Console Comp - Abbey"
+    },
+    {
+      "name": "custom_comp_Alpha.jsfx",
+      "description": "desc:Console Comp - Alpha"
+    },
+    {
+      "name": "custom_comp_CL_1B.jsfx",
+      "description": "desc:Console Comp - CL 1B"
+    },
+    {
+      "name": "custom_comp_Compactor.jsfx",
+      "description": "desc:Console Comp - Compactor"
+    },
+    {
+      "name": "custom_comp_De-Esser.jsfx",
+      "description": "desc:Console Dynamics - De-Esser"
+    },
+    {
+      "name": "custom_comp_G-Bus.jsfx",
+      "description": "desc:Console Comp - G-Bus"
+    },
+    {
+      "name": "custom_comp_LA-2A.jsfx",
+      "description": "desc:Console Comp - LA-2A"
+    },
+    {
+      "name": "custom_comp_Shadow.jsfx",
+      "description": "desc:Console Comp - Shadow"
+    },
+    {
+      "name": "custom_comp_SMC_2BM.jsfx",
+      "description": "desc:Console Comp - SMC 2BM"
+    },
+    {
+      "name": "custom_comp_Stressor.jsfx",
+      "description": "desc:Console Comp - Stressor"
+    },
+    {
+      "name": "custom_comp_TG12413.jsfx",
+      "description": "desc:Console Comp - TG12413"
+    },
+    {
+      "name": "custom_comp_Transient_Shaper.jsfx",
+      "description": "desc:Console Dynamics - Transient Shaper"
+    },
+    {
+      "name": "custom_comp_True_Peak_Limit.jsfx",
+      "description": "desc:Console Dynamics - True Peak Limit"
+    },
+    {
+      "name": "custom_comp_Variable_Mu.jsfx",
+      "description": "desc:Console Comp - Vari-Mu"
+    },
+    {
+      "name": "custom_eq_1073.jsfx",
+      "description": "desc:Console EQ - 1073"
+    },
+    {
+      "name": "custom_eq_550.jsfx",
+      "description": "desc:Console EQ - 550"
+    },
+    {
+      "name": "custom_eq_560.jsfx",
+      "description": "desc:Console EQ - 560"
+    },
+    {
+      "name": "custom_eq_610-A.jsfx",
+      "description": "desc:Console EQ - 610-A"
+    },
+    {
+      "name": "custom_eq_7-Band_Parametric_EQ.jsfx",
+      "description": "desc:Console EQ - 7-Band Parametric EQ"
+    },
+    {
+      "name": "custom_eq_737.jsfx",
+      "description": "desc:Console EQ - 737"
+    },
+    {
+      "name": "custom_eq_901_II.jsfx",
+      "description": "desc:Console EQ - 901 II (Dynamic EQ)"
+    },
+    {
+      "name": "custom_eq_A-Range.jsfx",
+      "description": "desc:Console EQ - A-Range"
+    },
+    {
+      "name": "custom_eq_Abbey.jsfx",
+      "description": "desc:Console EQ - Abbey"
+    },
+    {
+      "name": "custom_eq_ATB.jsfx",
+      "description": "desc:Console EQ - ATB"
+    },
+    {
+      "name": "custom_eq_BAX.jsfx",
+      "description": "desc:Console EQ - BAX"
+    },
+    {
+      "name": "custom_eq_Black.jsfx",
+      "description": "desc:Console EQ - Black"
+    },
+    {
+      "name": "custom_eq_Brown.jsfx",
+      "description": "desc:Console EQ - Brown"
+    },
+    {
+      "name": "custom_eq_EQP-1A.jsfx",
+      "description": "desc:Console EQ - EQP-1A"
+    },
+    {
+      "name": "custom_eq_Exciter.jsfx",
+      "description": "desc:Console EQ - Exciter"
+    },
+    {
+      "name": "custom_eq_ISA_110.jsfx",
+      "description": "desc:Console EQ - ISA 110"
+    },
+    {
+      "name": "custom_eq_nvelope.jsfx",
+      "description": "desc:Console EQ - Envelope"
+    },
+    {
+      "name": "custom_eq_Pink.jsfx",
+      "description": "desc:Console EQ - Pink"
+    },
+    {
+      "name": "custom_eq_Smooth.jsfx",
+      "description": "desc:Console EQ - Smooth"
+    },
+    {
+      "name": "custom_eq_UV.jsfx",
+      "description": "desc:Console EQ - UV"
+    },
+    {
+      "name": "custom_filters_737.jsfx",
+      "description": "desc:Console Filters - 737"
+    },
+    {
+      "name": "custom_filters_80.jsfx",
+      "description": "desc:Console Filters - 1073"
+    },
+    {
+      "name": "custom_filters_A-Range.jsfx",
+      "description": "desc:Console Filters - A-Range"
+    },
+    {
+      "name": "custom_filters_Abbey.jsfx",
+      "description": "desc:Console Filters - Abbey"
+    },
+    {
+      "name": "custom_filters_Black.jsfx",
+      "description": "desc:Console Filters - Black"
+    },
+    {
+      "name": "custom_filters_Brown.jsfx",
+      "description": "desc:Console Filters - Brown"
+    },
+    {
+      "name": "custom_filters_Gate_Exp.jsfx",
+      "description": "desc:Console Filters - Gate/Exp"
+    },
+    {
+      "name": "custom_filters_ISA.jsfx",
+      "description": "desc:Console Filters - ISA"
+    },
+    {
+      "name": "custom_filters_Mid_Side.jsfx",
+      "description": "desc:Console Filters - Mid/Side"
+    },
+    {
+      "name": "custom_filters_Pink.jsfx",
+      "description": "desc:Console Filters - Pink"
+    },
+    {
+      "name": "custom_filters_Sine_Kick.jsfx",
+      "description": "desc:Console Filters - Sine Kick"
+    },
+    {
+      "name": "custom_filters_Stereo_Width.jsfx",
+      "description": "desc:Console Filters - Stereo Width"
+    },
+    {
+      "name": "custom_gain_2448.jsfx",
+      "description": "desc:Console Gain - 2448"
+    },
+    {
+      "name": "custom_gain_610.jsfx",
+      "description": "desc:Console Gain - 610"
+    },
+    {
+      "name": "custom_gain_737.jsfx",
+      "description": "desc:Console Gain - 737"
+    },
+    {
+      "name": "custom_gain_737_Output.jsfx",
+      "description": "desc:Console Gain - 737 Output"
+    },
+    {
+      "name": "custom_gain_80.jsfx",
+      "description": "desc:Console Gain - 1073"
+    },
+    {
+      "name": "custom_gain_A-Range.jsfx",
+      "description": "desc:Console Gain - A-Range"
+    },
+    {
+      "name": "custom_gain_Abbey.jsfx",
+      "description": "desc:Console Gain - Abbey"
+    },
+    {
+      "name": "custom_gain_ATB.jsfx",
+      "description": "desc:Console Gain - ATB"
+    },
+    {
+      "name": "custom_gain_Clipper.jsfx",
+      "description": "desc:Console Preamp - Clipper"
+    },
+    {
+      "name": "custom_gain_Color.jsfx",
+      "description": "desc:Console Saturation - Color"
+    },
+    {
+      "name": "custom_gain_ISA.jsfx",
+      "description": "desc:Console Gain - ISA"
+    },
+    {
+      "name": "custom_gain_Jensen.jsfx",
+      "description": "desc:Console Gain - Jensen"
+    },
+    {
+      "name": "custom_gain_Transformer_Saturation.jsfx",
+      "description": "desc:Console Preamp - Transformer Saturation"
+    },
+    {
+      "name": "custom_tape_Vintage_Exciter.jsfx",
+      "description": "desc:Console Saturation - Vintage Exciter"
+    },
+    {
+      "name": "return_adt.jsfx",
+      "description": "desc:Console Effect - ADT"
+    },
+    {
+      "name": "return_dark_reverb.jsfx",
+      "description": "desc:Console Effect - Dark Reverb"
+    },
+    {
+      "name": "return_dimension.jsfx",
+      "description": "desc:Dimension Chorus (Console Return)"
+    },
+    {
+      "name": "return_drumverb.jsfx",
+      "description": "desc:Console Effect - DrumVerb"
+    },
+    {
+      "name": "return_duck_delay.jsfx",
+      "description": "desc:Console Effect - Duck Delay"
+    },
+    {
+      "name": "return_ensemble.jsfx",
+      "description": "desc:Ensemble (Console Return)"
+    },
+    {
+      "name": "return_exciter.jsfx",
+      "description": "desc:Console Effect - Exciter (Wet Only)"
+    },
+    {
+      "name": "return_grey_flange.jsfx",
+      "description": "desc:Grey Flange (Console Return)"
+    },
+    {
+      "name": "return_mistress.jsfx",
+      "description": "desc:Mistress (Console Return)"
+    },
+    {
+      "name": "return_rotary.jsfx",
+      "description": "desc:Rotary Speaker (Console Return)"
+    },
+    {
+      "name": "return_script_phase.jsfx",
+      "description": "desc:Script Phase (Console Return)"
+    },
+    {
+      "name": "return_space.jsfx",
+      "description": "desc:Console Effect - Space (Wet Only)"
+    },
+    {
+      "name": "return_univibe.jsfx",
+      "description": "desc:UniVibe (Console Return)"
+    },
+    {
+      "name": "Roominator.jsfx",
+      "description": "desc:Roominator"
+    },
+    {
+      "name": "Tape.jsfx",
+      "description": "desc:Console - Silky"
     }
   ]
 }

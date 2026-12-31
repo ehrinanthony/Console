@@ -1,6 +1,43 @@
 -- Native track selection and user-configured Main-section keyboard actions.
 return function(R)
  local M={}
+ function M.offer_menu_extension(dir)
+  if R.Console_ShowTrackMenu or not R.GetOS or R.GetOS()~='Win64' then return end
+  local name='reaper_console_menu64.dll'
+  local section,key='EhrinStageMixer','skip_native_menu_x64'
+  if R.GetExtState(section,key)=='1' then return end
+  local folder=R.GetResourcePath()..'/UserPlugins'
+  local target=folder..'/'..name
+  if R.file_exists(target) then return end
+  local source=io.open(dir..'Windows-x64/'..name,'rb')
+  if not source then return end -- Standalone installers supply UserPlugins directly.
+  local data=source:read('*a')
+  source:close()
+  if not data or data:sub(1,2)~='MZ' then return end
+  local title='Console Native Menu'
+  local answer=R.MB('Install the bundled Windows x64 extension to combine Bus and Mode with REAPER track commands?\n\n'..
+   target..'\n\nChoose Yes to install, No to keep the portable menu, or Cancel to ask again next time.',title,3)
+  if answer==7 then R.SetExtState(section,key,'1',true) end
+  if answer~=6 then return end
+  R.RecursiveCreateDirectory(folder,0)
+  local tmp=target..'.tmp'
+  local out,err=io.open(tmp,'wb')
+  if out then
+   local wrote,why=out:write(data)
+   local closed,reason=out:close()
+   err=why or reason
+   if wrote and closed then
+    local ok
+    ok,err=os.rename(tmp,target) -- Windows refuses to replace an existing DLL.
+    if ok then
+     R.MB('Restart REAPER to load the native menu. The portable menu is available until then.',title,0)
+     return
+    end
+   end
+   os.remove(tmp)
+  end
+  R.MB('Console will use the portable menu. Installation failed.\n'..tostring(err),title,0)
+ end
  local function normalize(s)
   s=s:lower():gsub('control%+','ctrl+'):gsub('return','enter'):gsub('delete','del'):gsub('insert','ins'):gsub('page%s*up','pgup'):gsub('page%s*down','pgdn'):gsub('%s+','')
   local ctrl,alt,shift=s:find('ctrl+',1,true),s:find('alt+',1,true),s:find('shift+',1,true)
@@ -23,6 +60,16 @@ return function(R)
   if not name and key>=33 and key<=126 then name=string.char(key):upper() end
   if not name then return nil end
   return normalize((ctrl and 'Ctrl+' or '')..(alt and 'Alt+' or '')..(shift and 'Shift+' or '')..name)
+ end
+ -- The idle frame can be reused only if the same tracks remain selected.
+ -- CountSelectedTracks excludes the master and misses one-for-one swaps.
+ function M.selection_matches(previous)
+  local count=R.CountSelectedTracks(0)
+  if previous.count~=count or previous.master~=R.IsTrackSelected(R.GetMasterTrack(0)) then return false end
+  for i=0,count-1 do
+   if not previous[R.GetSelectedTrack(0,i)] then return false end
+  end
+  return true
  end
  -- REAPER owns selection. Reveal changes once, leaving manual scrolling alone.
  function M.follow_selection(previous,requested,section)
@@ -53,6 +100,7 @@ return function(R)
     R.Main_OnCommandEx(40913,0,0) -- Track: Vertical scroll selected tracks into view
    end
   end
+  current.master=R.IsTrackSelected(R.GetMasterTrack(0))
   return current,focus
  end
  -- Project indices include hidden tracks. Never drop a folder inside itself.
@@ -103,14 +151,17 @@ return function(R)
   R.Main_OnCommandEx(cmd,0,0)
   return true
  end
- function M.track_menu(t,x,y,isBus)
+ function M.track_menu(t,x,y,isBus,offerEffect)
   if not R.IsTrackSelected(t) then R.SetOnlyTrackSelected(t) end
   R.SetCursorContext(0,nil)
   if not R.Console_ShowTrackMenu then
    R.MB('Restart REAPER to load the Console native-menu extension. If this persists, reinstall the updated Console package.','Console Menu',0)
    return false
   end
-  local result=R.Console_ShowTrackMenu(t,math.floor(x),math.floor(y),isBus or false)
+  local show=R.Console_ShowNarrowMenu or (offerEffect and R.Console_ShowEffectMenu or R.Console_ShowTrackMenu)
+  local result
+  if R.Console_ShowNarrowMenu then result=show(t,math.floor(x),math.floor(y),isBus or false,offerEffect or false)
+  else result=show(t,math.floor(x),math.floor(y),isBus or false) end
   if result<0 then R.MB('The native track menu could not be opened.','Console Menu',0) end
   return result
  end

@@ -1,0 +1,52 @@
+desc:Console Lab - CB9146 stereo compressor study
+tags: dynamics compressor
+slider1:0<-20,20,0.1>Input trim (dB)
+slider2:0<-20,20,0.1>Output gain (dB)
+slider3:4<1,20,0.1>Compression ratio
+slider4:1<0.02,200,0.01>Attack (ms)
+slider5:120<25,500,1>Release (ms)
+slider6:1<0,1,1{Out,In}>Compressor
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+@init
+ext_gr_meter=0;
+1216[0]=0;
+1216[1]=1;
+smooth=1-exp(-1/(.005*srate));
+wet=1216[min(1,max(0,floor(slider6+.5)))];
+input_gain=10^(slider1/20); output_gain=10^(slider2/20); last_gain=1;
+@slider
+input_target=10^(slider1/20); output_target=10^(slider2/20);
+wet_target=1216[min(1,max(0,floor(slider6+.5)))]; ratio=slider3; knee=2;
+threshold=-20-22;
+attack=1-exp(-1000/(srate*slider4)); release=1-exp(-1000/(srate*slider5));
+slope=ratio-1;
+knee_start=10^((threshold-knee*.5)/10);
+// Feedback stability bound is constant until a control changes.
+limit_step=1/ratio;
+attack=min(attack,limit_step); release=min(release,limit_step);
+@block
+ext_gr_meter=20*log10(max(0.0000000001,1+wet*(last_gain-1)));
+moving=abs(input_target-input_gain)+abs(output_target-output_gain)+abs(wet_target-wet)>0;
+@sample
+moving ? (
+input_gain+=smooth*(input_target-input_gain); output_gain+=smooth*(output_target-output_gain);
+wet+=smooth*(wet_target-wet);
+);
+l=spl0*input_gain; r=spl1*input_gain;
+dl=l*last_gain; dr=r*last_gain;
+power=max(dl*dl,dr*dr);
+detected=power;
+detected<=knee_start ? target=0 : (
+  over=10*log10(detected)-threshold;
+  knee>0 && abs(over)<knee*.5 ? over=(over+knee*.5)^2/(2*knee) : over=max(over,0);
+  target=over*slope;
+);
+speed=target>reduction ? attack : release;
+reduction+=speed*(target-reduction);
+last_gain=reduction>0 ? 10^(-min(160,reduction)/20) : 1;
+mix_gain=1+wet*(last_gain-1);
+spl0=l*mix_gain*output_gain;
+spl1=r*mix_gain*output_gain;

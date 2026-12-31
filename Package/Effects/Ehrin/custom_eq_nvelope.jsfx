@@ -1,0 +1,293 @@
+desc:Console EQ - Envelope
+tags: EQ
+options:maxmem=8192
+slider1:0<-15,15,0.1>-Attack (dB)
+slider2:200<20,8000,1>-Freq A (Hz)
+slider3:0<-15,15,0.1>-Sustain (dB)
+slider4:420<50,15000,1>-Freq S (Hz)
+slider5:0<0,2,1{Full Range,Dual Band,EQ}>-Mode
+slider6:0<0,1,1{Off,On}>-Auto Gain
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+options:want_all_kb
+import console_entry.jsfx-inc
+filename:0,custom_eq_nvelope.png
+@init
+db=log(10)/20;
+ramp=max(1,floor(srate*0.005));
+// Each section holds coefficients, per-sample increments and L/R delay lines.
+function setup(b,c0,c1,c2,d1,d2) (
+ b[5]=(c0-b[0])/steps; b[6]=(c1-b[1])/steps; b[7]=(c2-b[2])/steps;
+ b[8]=(d1-b[3])/steps; b[9]=(d2-b[4])/steps;
+);
+function stepcoef(b) (
+ b[0]+=b[5]; b[1]+=b[6]; b[2]+=b[7]; b[3]+=b[8]; b[4]+=b[9];
+);
+
+// Match analog shelf magnitude at DC and Nyquist, preserving low-frequency slope.
+// Factor the resulting power polynomials into minimum-phase numerator/denominator.
+function shelf(b,f,g,high) local(a,p,z,t,m,u,v) (
+ a=exp(db*g/2);
+ t=high ? 1 : a*a;
+ p=2*$pi*f/srate*(high ? a : 1/a);
+ z=2*$pi*f/srate*(high ? 1/a : a);
+ m=sqrt((1+($pi/z)^2)/(1+($pi/p)^2));
+ u=sqrt(max(0,4/($pi*$pi)+4/(p*p)));
+ v=m*u;
+ setup(b,t*(1+v)/(1+u),t*(1-v)/(1+u),0,(1-u)/(1+u),0);
+);
+
+// Shared stereo control signal. Keep all three paths warm for mode changes.
+fast=1-exp(-1/(0.00035*srate));
+slow=1-exp(-1/(0.019*srate));
+tail=1-exp(-1/(0.155*srate));
+smooth=1-exp(-1/(0.002*srate));
+function detect(x) instance(peak body release) (
+ peak+=(x>peak ? fast : slow)*(x-peak);
+ body+=slow*(x-body);
+ release+=(x>release ? slow : tail)*(x-release);
+);
+function level() instance(peak) (peak;);
+function transient() instance(peak body) (
+ max(0,min(1,1.35*(peak-body)/(peak+0.00000001)));
+);
+function decay() instance(peak body release) (
+ min(1,max(0,(release-peak)*1.8/(release+0.00000001))+
+  0.32*body/(peak+body+0.00000001));
+);
+@slider
+steps=ready ? ramp : 1;
+shelf(0,slider2,slider1,1);
+shelf(20,slider4,slider3,0);
+fa=1-exp(-2*$pi*slider2/srate);
+fs=1-exp(-2*$pi*slider4/srate);
+!ready ? (
+ ca=fa; cs=fs; atk=slider1; sus=slider3;
+ dual=slider5==1; eqmix=slider5==2; ag=slider6;
+ ready=1;
+);
+@sample
+steps>0 ? ( stepcoef(0); section0_c0=0[0]; section0_c1=0[1]; section0_c2=0[2]; section0_c3=0[3]; section0_c4=0[4]; stepcoef(20); section1_c0=20[0]; section1_c1=20[1]; section1_c2=20[2]; section1_c3=20[3]; section1_c4=20[4]; steps-=1;);
+ca+=smooth*(fa-ca); cs+=smooth*(fs-cs);
+dual+=smooth*((slider5==1)-dual); eqmix+=smooth*((slider5==2)-eqmix);
+atk+=smooth*(slider1-atk); sus+=smooth*(slider3-sus); ag+=smooth*(slider6-ag);
+// Complementary one-pole splits, normalized at the high end.
+al+=ca*(spl0-al); ar+=ca*(spl1-ar);
+hl=(spl0-al)*(1-ca/2)/(1-ca); hr=(spl1-ar)*(1-ca/2)/(1-ca);
+sl+=cs*(spl0-sl); sr+=cs*(spl1-sr);
+attack.detect(max(abs(hl),abs(hr)));
+low.detect(max(abs(sl),abs(sr)));
+full.detect(max(abs(spl0),abs(spl1)));
+// Full Range Freq A de-emphasizes bass relative to broadband level.
+onset=attack.transient();
+weighted=onset*min(1,attack.level()/(full.level()+0.00000001));
+boost=exp(db*atk*onset);
+bodygain=exp(db*sus*low.decay()*(1-onset));
+wide=exp(db*(atk*weighted+sus*full.decay()*(1-weighted)-ag*max(0,atk)*0.48));
+dl=spl0+hl*(boost-1)+sl*(bodygain-1);
+dr=spl1+hr*(boost-1)+sr*(bodygain-1);
+dry_l=spl0;dry_r=spl1;
+y=spl0*section0_c0+section0_l1*section0_c1+section0_l2*section0_c2-section0_l3*section0_c3-section0_l4*section0_c4;
+section0_l2=section0_l1; section0_l1=spl0; section0_l4=section0_l3; section0_l3=y; spl0=y;
+y=spl1*section0_c0+section0_r1*section0_c1+section0_r2*section0_c2-section0_r3*section0_c3-section0_r4*section0_c4;
+section0_r2=section0_r1; section0_r1=spl1; section0_r4=section0_r3; section0_r3=y; spl1=y;
+y=spl0*section1_c0+section1_l1*section1_c1+section1_l2*section1_c2-section1_l3*section1_c3-section1_l4*section1_c4;
+section1_l2=section1_l1; section1_l1=spl0; section1_l4=section1_l3; section1_l3=y; spl0=y;
+y=spl1*section1_c0+section1_r1*section1_c1+section1_r2*section1_c2-section1_r3*section1_c3-section1_r4*section1_c4;
+section1_r2=section1_r1; section1_r1=spl1; section1_r4=section1_r3; section1_r3=y; spl1=y;
+el=spl0;er=spl1;spl0=dry_l;spl1=dry_r;
+spl0=(1-eqmix)*((1-dual)*wide*spl0+dual*dl)+eqmix*el;
+spl1=(1-eqmix)*((1-dual)*wide*spl1+dual*dr)+eqmix*er;
+@gfx 1024 240
+cp_width=1024; cp_height=215;
+// Shared panel code, in panel coordinates. No DSP buffers or audio state.
+function cp_hit(n,x,y,w,h) (
+  abs(cp_mx-x)<=w && abs(cp_my-y)<=h ? cp_hover=n;
+);
+function cp_change(n,v) (
+  slider(n)!=v ? (
+    slider(n)=v;
+    slider_automate(2^(n-1));
+  );
+);
+function cp_control(n,kind,lo,hi,step,def,x,y,r) local(amount,v,delta,finish) (
+  cp_hover==n && !cp_active && (cp_press || mouse_wheel) ? (
+    v=slider(n);
+    mouse_wheel ? (
+      v+=sign(mouse_wheel)*max(step,(hi-lo)/(cp_fine?1000:100));
+      mouse_wheel=0; finish=1;
+    ) : kind==1 ? (
+      v=v>=hi ? lo : v+step; finish=1;
+    ) : kind==4 ? (
+      v=cp_mx<x ? lo : hi; finish=1;
+    ) : kind==5 ? (
+      v=(mouse_cap&8) ? hi : 3-floor((cp_my-y+86)/43); finish=1;
+    ) : kind==6 ? (
+      v=floor((cp_mx-x+96)/24); finish=1;
+    ) : (
+      ce_double(-n) ? (
+        v=def; finish=1;
+      ) : (
+        cp_active=n; cp_raw=v;
+      );
+    );
+    cp_change(n,min(hi,max(lo,lo+floor((v-lo)/step+0.5)*step)));
+    finish ? slider_automate(2^(n-1),1);
+  );
+  cp_active==n && !cp_press ? (
+    delta=(kind==2 || kind==8) ? cp_dx/(2*r) : kind==3 ? cp_dy/(2*r) : (cp_dy+cp_dx)*cp_scale/200;
+    delta!=0 ? (
+      ce_last=0;
+      delta*=cp_fine?0.15:1;
+      kind==7 ? cp_raw=min(hi,max(lo,cp_raw*exp(delta*log(hi/lo)))) :
+      kind==8 ? (
+        amount=sign(cp_raw)*(abs(cp_raw)<=4 ? abs(cp_raw)/16 : 0.25+(abs(cp_raw)-4)/32)+delta;
+        cp_raw=sign(amount)*min(12,abs(amount)<=0.25 ? abs(amount)*16 : 4+(abs(amount)-0.25)*32);
+      ) : cp_raw=min(hi,max(lo,cp_raw+delta*(hi-lo)));
+      cp_change(n,min(hi,max(lo,lo+floor((cp_raw-lo)/step+0.5)*step)));
+    );
+  );
+  kind==7 ? log(max(lo,slider(n))/lo)/log(hi/lo) :
+  kind==8 ? 0.5+sign(slider(n))*(abs(slider(n))<=4 ? abs(slider(n))/16 : 0.25+(abs(slider(n))-4)/32) :
+  min(1,max(0,(slider(n)-lo)/(hi-lo)));
+);
+function cp_tile(sx,sy,w,h,x,y,a) (
+  gfx_blit(0,1,a,sx,sy,w,h,cp_x+(x-w/2)*cp_scale,cp_y+(y-h/2)*cp_scale,w*cp_scale,h*cp_scale);
+);
+function cp_line(x,y,u,v) (
+  gfx_line(cp_x+x*cp_scale,cp_y+y*cp_scale,cp_x+u*cp_scale,cp_y+v*cp_scale,1);
+);
+function cp_meter(x,y,w,h,db) local(a,t) (
+  db=max(0,db);
+  t=db<3 ? db : db<7 ? 3+(db-3)/2 : db<10 ? 5+(db-7)/3 : 6+min(2,(db-10)/5);
+  a=.56-.14*t;
+  gfx_set(.13,.09,.06,1);
+  cp_line(x,y+h*.34,x+w*.77*sin(a),y+h*(.42+(74-154*cos(a))/110));
+);
+function cp_dot(x,y,r) (
+  gfx_circle(cp_x+x*cp_scale,cp_y+y*cp_scale,r*cp_scale,1,1);
+);
+function cp_bar(x,y,count,pitch,vertical,db) local(j) (
+  j=0;
+  loop(min(count,max(0,floor(db/2+.5))),
+    gfx_set(1,.3,.1,1);
+    cp_dot(x+(!vertical)*j*pitch,y+vertical*j*pitch,3.7);
+    j+=1;
+  );
+);
+function cp_fader(x,n) local(j) (
+  gfx_set(.88,.89,.88,1);
+  gfx_x=cp_x+(x-43)*cp_scale;gfx_y=cp_y+550*cp_scale;
+  gfx_setfont(2,"Arial",max(10,17*cp_scale));
+  gfx_printf(n==3 ? "%.1f dBFS" : "%.1f dB",slider(n));
+  ce_field(100+n,n,cp_x+(x-47)*cp_scale,cp_y+546*cp_scale,98*cp_scale,26*cp_scale,n==1?0:-48,n==1?48:0,.1,1,0);
+  j=0;
+  loop(min(24,max(0,floor(slider(n+3)/2+.5))),
+    gfx_set(n==1?.46:1,n==1?.89:n==2?.73:.55,n==1?.77:.44,1);
+    gfx_rect(cp_x+(x+48)*cp_scale,cp_y+(152+(n==1?23-j:j)*15.4)*cp_scale,12*cp_scale,12*cp_scale);
+    j+=1;
+  );
+);
+// Retain the panel when input, automation, and visible meters are idle.
+gfx_clear=-1;
+ce_begin();
+cp_clock=time_precise();
+ce_was || !cp_painted || cp_clock-cp_painted>=.5 || gfx_w!=cp_w || gfx_h!=cp_h ||
+ mouse_x!=cp_px || mouse_y!=cp_py || mouse_cap || mouse_wheel || cp_down || cp_active ||
+ cp_old_slider1!==slider1 ||
+ cp_old_slider2!==slider2 ||
+ cp_old_slider3!==slider3 ||
+ cp_old_slider4!==slider4 ||
+ cp_old_slider5!==slider5 ||
+ cp_old_slider6!==slider6 ? (
+ cp_w=gfx_w; cp_h=gfx_h; cp_painted=cp_clock;
+ cp_old_slider1=slider1;
+ cp_old_slider2=slider2;
+ cp_old_slider3=slider3;
+ cp_old_slider4=slider4;
+ cp_old_slider5=slider5;
+ cp_old_slider6=slider6;
+cp_scale=max(.001,min(gfx_w/cp_width,(gfx_h-25)/cp_height));
+cp_x=(gfx_w-cp_width*cp_scale)/2;
+cp_y=max(0,(gfx_h-25-cp_height*cp_scale)/2);
+cp_mx=(mouse_x-cp_x)/cp_scale;
+cp_my=(mouse_y-cp_y)/cp_scale;
+cp_dx=(mouse_x-cp_px)/cp_scale; cp_dy=(cp_py-mouse_y)/cp_scale;
+cp_px=mouse_x; cp_py=mouse_y;
+cp_hover=0; cp_press=(mouse_cap&1) && !cp_down;
+cp_down=mouse_cap&1; cp_fine=mouse_cap&8;
+!cp_down && cp_active ? (slider_automate(2^(cp_active-1),1); cp_active=0;);
+gfx_set(.075,.08,.09,1); gfx_rect(0,0,gfx_w,gfx_h);
+gfx_getimgdim(0,cp_iw,cp_ih);
+
+cp_iw>0 ? (
+gfx_blit(0,1,0,0,0,1024,215,cp_x,cp_y,1024*cp_scale,215*cp_scale);
+cp_hit(1,273,110,40,40);
+cp_hit(2,420,110,40,40);
+cp_hit(3,567,110,40,40);
+cp_hit(4,714,110,40,40);
+cp_hit(5,892,61,62.5,18);
+cp_hit(6,892,139,41.5,18);
+cp_f=cp_control(1,0,-15,15,0.1,0,273,110,40);
+cp_tile(2,221,94,94,273,110,(cp_f-.5)*4.65);
+cp_f=cp_control(2,7,20,8000,1,200,420,110,40);
+cp_tile(100,221,94,94,420,110,(cp_f-.5)*4.65);
+cp_f=cp_control(3,0,-15,15,0.1,0,567,110,40);
+cp_tile(198,221,94,94,567,110,(cp_f-.5)*4.65);
+cp_f=cp_control(4,7,50,15000,1,420,714,110,40);
+cp_tile(296,221,94,94,714,110,(cp_f-.5)*4.65);
+cp_f=cp_control(5,1,0,2,1,0,892,61,62.5);
+cp_tile(394+floor(cp_f*2+.5)*129,221,125,36,892,61,0);
+cp_f=cp_control(6,1,0,1,1,0,892,139,41.5);
+cp_tile(781+floor(cp_f*1+.5)*87,221,83,36,892,139,0);
+cp_hover && !ce_edit ? cp_pin=cp_hover; cp_read=cp_active?cp_active:cp_pin; gfx_setfont(1,"Arial",14);gfx_set(.89,.9,.9,1);gfx_x=10;gfx_y=gfx_h-20;
+!cp_read ? gfx_drawstr("Shift: Fine    /    Double-Click Knob Or Fader To Reset, Value To Edit");
+cp_read==1 ? (
+gfx_printf("Attack (dB)    %.2f",slider1);
+ce_field(1,1,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-15,15,0.1,1,0);
+);
+cp_read==2 ? (
+gfx_printf("Freq A (Hz)    %.2f",slider2);
+ce_field(2,2,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,20,8000,1,1,0);
+);
+cp_read==3 ? (
+gfx_printf("Sustain (dB)    %.2f",slider3);
+ce_field(3,3,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-15,15,0.1,1,0);
+);
+cp_read==4 ? (
+gfx_printf("Freq S (Hz)    %.2f",slider4);
+ce_field(4,4,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,50,15000,1,1,0);
+);
+cp_read==5 ? (
+gfx_drawstr("Mode    ");
+slider5==0.0 ? gfx_drawstr("Full Range");
+slider5==1.0 ? gfx_drawstr("Dual Band");
+slider5==2.0 ? gfx_drawstr("EQ");
+ce_found=0;
+ce_option(5,0.0,"Full Range");
+ce_option(5,1.0,"Dual Band");
+ce_option(5,2.0,"EQ");
+ce_field(5,5,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,2,1,1,1);
+);
+cp_read==6 ? (
+gfx_drawstr("Auto Gain    ");
+slider6==0.0 ? gfx_drawstr("Off");
+slider6==1.0 ? gfx_drawstr("On");
+ce_found=0;
+ce_option(6,0.0,"Off");
+ce_option(6,1.0,"On");
+ce_field(6,6,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+ce_end();
+) : (gfx_set(1,.7,.4,1);gfx_x=10;gfx_y=10;gfx_drawstr("Panel Missing - Reinstall Console");
+!cp_fallback ? slider_show(slider1,1);
+!cp_fallback ? slider_show(slider2,1);
+!cp_fallback ? slider_show(slider3,1);
+!cp_fallback ? slider_show(slider4,1);
+!cp_fallback ? slider_show(slider5,1);
+!cp_fallback ? slider_show(slider6,1);
+cp_fallback=1;);
+);

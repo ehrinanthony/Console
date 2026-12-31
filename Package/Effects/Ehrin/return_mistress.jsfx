@@ -1,0 +1,30 @@
+desc:Mistress (Console Return)
+tags:modulation stereo
+slider1:5<0,10,0.01>Rate
+slider2:5<0,10,0.01>Range
+slider3:5<0,10,0.01>Color
+slider4:0<0,1,1{Off,On}>Filter Matrix
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+import return_flanger.jsfx-inc
+
+@init
+setup(1);
+phase=0;
+
+@slider
+speed=slider1/10;
+range=slider2/10;
+color=slider3*.09;
+
+@sample
+phase+=.06*180^speedControl.follow(speed)/srate; phase-=floor(phase);
+triangle=1-4*abs(phase-.5);
+amount=rangeControl.follow(range);
+matrix=modeControl.follow(slider4);
+sweep(matrix*amount+(1-matrix)*(.5+.5*triangle*amount),feedbackControl.follow(color));
+spl0=left.process(spl0,0);
+spl1=right.process(spl1,1024);

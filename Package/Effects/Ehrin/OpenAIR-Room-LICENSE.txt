@@ -1,0 +1,23 @@
+OpenAIR Room impulse responses
+Recorded impulse responses from OpenAIR, the Open Acoustic Impulse Response
+Library, AudioLab, University of York.
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Genesis 6 Studio Live Room, drum set, snare position
+https://webfiles.york.ac.uk/OPENAIR/IRs/genesis-6-studio-live-room-drum-set/b-format/snare_ir.wav
+
+Arthur Sykes Rymer Auditorium, University of York, S1R4
+https://webfiles.york.ac.uk/OPENAIR/IRs/arthur-sykes-rymer-auditorium-university-york/b-format/s1r4.wav
+
+Elveden Hall, Suffolk, England, Smoking Room, 18a
+https://webfiles.york.ac.uk/OPENAIR/IRs/elveden-hall-suffolk-england/stereo/18a_smoking_room.wav
+
+York Guildhall Council Chamber, source 1, receiver 1
+https://webfiles.york.ac.uk/OPENAIR/IRs/york-guildhall-council-chamber/b-format/councilchamber_s1_r1_ir_1_96000.wav
+
+Console changes by the project contributors include decoding B-format into
+stereo, aligning the direct arrival, removing the direct signal, resampling
+to 48 kHz, high-pass filtering, stereo width and level adjustment, trimming
+and fading residual noise and packing the four responses into a 24-bit WAV.
+The sources are independent measurements. No endorsement is implied.

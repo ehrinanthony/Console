@@ -1,0 +1,79 @@
+desc:Console Effect - Dark Reverb
+import return_diffusion.jsfx-inc
+slider1:0.8<0.15,4,0.01>-Decay (s)
+slider2:12<0,80,0.1>-Pre-Delay (ms)
+slider3:6000<1500,12000,1>-Damping (Hz)
+slider4:75<0,100,1>-Diffusion (%)
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+ext_nodenorm=1;
+lengths=400; lengths[0]=.0473; lengths[1]=.0539; lengths[2]=.0617; lengths[3]=.0713;
+lengths[4]=.0799; lengths[5]=.0893; lengths[6]=.1013; lengths[7]=.1139;
+room_setup(8);
+i=0;loop(6,allocline(48+i*3,floor(srate*(.0047+(i%3)*.0031+floor(i/3)*.0007))+1);i+=1;);
+function entrance(p,x) (
+ p[20]=lp*p[20]+(1-lp)*x;
+ ap(p+6,ap(p+3,ap(p,p[20],.65),.65),.65);
+);
+d=420; m=440;
+function panel_config() (
+configure_room(8,slider1,slider2,slider3*.55,slider4);
+);
+@slider
+panel_config();
+@block
+ui_dirty ? (ui_dirty=0;panel_config(););
+@sample
+diff+=smooth*(target-diff);
+// Leave the network asleep only before the first input. Its modulation
+// clocks continue during silent lead-in, and every tail runs to completion.
+!network_started && spl0===0 && spl1===0 ? (
+ silent_frames+=1;
+) : (
+ !network_started ? (
+  phase_ptr=128;
+  loop(8,
+   phase_pos=phase_ptr[3]+silent_frames*phase_ptr[4];
+   phase_ptr[3]=phase_pos-2*$pi*floor(phase_pos/(2*$pi));
+   phase_ptr+=32;
+  );
+  network_started=1;
+ );
+l=spread(16,entrance(48,pre(0,spl0)));
+r=spread(28,entrance(57,pre(3,spl1)));
+i=0;loop(8,m[i]=d[i]=feedback_read(128+32*i);i+=1;);
+stride=1;loop(3,
+ base=0;loop(4/stride,
+  j=base;loop(stride,a=m[j]; b=m[j+stride]; m[j]=a+b; m[j+stride]=a-b; j+=1;);
+  base+=2*stride;
+ );stride*=2;
+);
+i=0;loop(8,push(128+32*i,(i%2 ? r : l)*(i<4 ? .22 : -.22)+m[i]*sqrt(.125)); i+=1;);
+ol=lp*ol+(1-lp)*.65*(d[0]+d[2]-d[4]+d[6]);
+orr=lp*orr+(1-lp)*.65*(d[1]+d[3]-d[5]+d[7]);
+spl0=2.5*ol; spl1=2.5*orr;
+);
+
+@gfx 900 422
+ui_start(900,422,"Dark Reverb",0xa4c75f);
+box(18,54,864,174,0x16191d);
+ui_i=0;loop(9,stroke(42+102*ui_i,89,42+102*ui_i,211,ui_grid);ui_i+=1;);
+ui_i=0;loop(5,stroke(42,90+30*ui_i,858,90+30*ui_i,ui_grid);ui_i+=1;);
+label(38,60,150,24,"Decay Envelope",1,ui_accent);
+sprintf(#ui_s,"%.2f s",slider1+slider2*.001);label(748,60,96,24,#ui_s,1,ui_dim);
+ui_i=0;loop(816,
+ ui_t=ui_i*(slider1+.001*slider2)/816-.001*slider2;
+ ui_t>=0 ? (
+ ui_h=119*exp(-4*ui_t/slider1);
+ box(42+ui_i,210-ui_h,1,ui_h,0x38432a);
+ box(42+ui_i,209-ui_h,1,2,ui_accent);
+ );ui_i+=1;
+);
+ui_accent=0x151517;ui_pointer=0xffffff;
+dial(1,120,328,45,"Decay","%.2f s",0.15,4,0.01,1,0.8);
+dial(2,340,328,45,"Pre-Delay","%.1f ms",0,80,0.1,0,12);
+dial(3,560,328,45,"Damping","%.0f Hz",1500,12000,1,1,6000);
+dial(4,780,328,45,"Diffusion","%.0f%%",0,100,1,0,75);
+ui_end();

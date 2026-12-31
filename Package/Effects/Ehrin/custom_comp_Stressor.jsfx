@@ -1,0 +1,591 @@
+desc:Console Comp - Stressor
+// Generated from Stressor.jsfx by tools/custom_modules.py
+tags: compressor stereo
+slider1:0<-24,24,0.1>-Input (dB)
+slider2:10<0.05,30,0.05>-Attack (ms)
+slider3:120<50,3500,1>-Release (ms)
+slider4:0<-24,24,0.1>-Output (dB)
+slider5:3<0,7,1{1,2,3,4,6,10,20,Nuke}>-Ratio
+slider6:0<0,1,1{Off,On}>-Detector HP
+slider7:0<0,3,1{Clean,Dist 2,Dist 3,Legacy Combined}>-Color
+slider8:1<0,1,1{Out,In}>-Comp
+slider9:0<0,60,0.01>-Gain Reduction (dB)
+slider10:0<0,1,1>-1% THD Indicator
+slider11:0<0,1,1>-Redline Indicator
+slider12:0<0,1,1{Off,On}>-Detector Band Emphasis
+slider13:0<0,1,1{Off,On}>-Audio HP
+
+slider14:0<0,126,1>-Console detector pair offset
+options:want_all_kb
+import console_entry.jsfx-inc
+filename:0,custom_comp_Stressor.png
+@init
+// EL8-inspired stereo model. Curve offsets and device coefficients are estimates.
+// See tools/custom_sources/README.md for references and measurement conventions.
+db=log(10)/20;
+slew=1-exp(-1/(.005*srate));
+unload=1-exp(-1/(.003*srate));
+lampHold=.15*srate;
+dc=1-exp(-2*$pi*2/srate);
+ig=exp(db*slider1);og=exp(db*slider4);mix=slider8;
+hpMix=slider6;bandMix=slider12;audioMix=slider13;
+gr=holdPeak=meanPower=exposure=slowCell=0;
+thdHold=redHold=slider9=slider10=slider11=0;
+// Static output slopes, threshold intersections (dBFS peak), knee spans, recovery trims.
+mem_set_values(0,1,2,3,4,6,10,20,1);
+mem_set_values(8,0,-14,-15.5,-17,-18,-19,-20,-22);
+mem_set_values(16,0,15,14,10,6,4,1.5,.6);
+mem_set_values(24,1,1.08,1.04,1,.96,1,.92,1);
+
+// First-order sidechain HP and a broad +6 dB sidechain bell.
+k=tan($pi*100/srate);
+hpCoef=k/(1+k);
+w=2*$pi*min(6000,.4*srate)/srate;
+a=10^(6/40);alpha=sin(w)/2;
+norm=1/(1+alpha/a);
+bell0=(1+alpha*a)*norm;bell1=-2*cos(w)*norm;
+bell2=(1-alpha*a)*norm;pole2=(1-alpha/a)*norm;
+function trackHP(x) instance(z) (z+=2*((x-z)*hpCoef););
+function detector(x) instance(z,u,v) local(d,b) (
+  d=(x-z)*hpCoef;
+  x-=hpMix*(z+d);
+  z+=2*d;
+  bandMix>0 ? (
+    b=bell0*x+u;
+    u=bell1*(x-b)+v;v=bell2*x-pole2*b;
+    x+=bandMix*(b-x);
+  );
+  x;
+);
+
+// Bessel-derived audio HP. Fit the EL8-X manual points at 30 and 65 Hz.
+k=tan($pi*60/srate);
+audioK=.75604317*k/(1+.75604317*k);
+q1=1.04423573*k;q2=.41971686*k*k;
+ab=1/(1+q1+q2);aa1=2*(q2-1)*ab;aa2=(1-q1+q2)*ab;
+function audioHP(x) instance(z,u,v) local(d,b) (
+  d=(x-z)*audioK;
+  x-=z+d;z+=2*d;
+  b=ab*x+u;u=v-2*ab*x-aa1*b;v=ab*x-aa2*b;
+  b;
+);
+
+// Oversample only the nonlinear residue. Contiguous histories implement
+// a 39-tap half-band interpolator and decimator with 19 samples total delay.
+mem_set_values(32,-.000531879767157,.001829688886637,-.004688342087051,.010089126936320,-.019407555174459,.034687743781515,-.059592751325332,.102934305678377,-.196722196426566,.631401859497716,.631401859497716,-.196722196426566,.102934305678377,-.059592751325332,.034687743781515,-.019407555174459,.010089126936320,-.004688342087051,.001829688886637,-.000531879767157);
+memset(64,0,704);mono=1;
+// Write backwards through 128 frames, copying just the final 19 on wrap.
+// Each lane has a 160-word stride. Dry delay uses a separate 32-frame ring.
+pos=128;pdc_delay=19;pdc_bot_ch=0;pdc_top_ch=2;
+// Evaluate the two phases together. Dist 2 needs no square roots.
+function color(x,p) instance(bias) local(y,mid,yy,mm,dy,dm,delta) (
+  p[0]=x;
+  y=p[19];
+  mid=mem_multiply_sum(32,p,20);
+  mm=mid*mid;yy=y*y;
+  dm=asym*mm/(1+1.7*mm);
+  dy=asym*yy/(1+1.7*yy);
+  oddMix>0 ? (
+    dm+=oddMix*(mid/sqrt(1+1.8*mm)-mid);
+    dy+=oddMix*(y/sqrt(1+1.8*yy)-y);
+  );
+  p[160]=dm;
+  delta=.5*(dy+mem_multiply_sum(32,p+160,20));
+  bias+=dc*(delta-bias);
+  y+delta-bias;
+);
+function inputAmp(x) instance(bias) local(d,u) (
+  u=abs(x)-1.5;
+  u>0 ? x=(x<0?-1:1)*(1.5+u/sqrt(1+4*u*u));
+  d=.004*x*x/(1+.8*x*x);
+  bias+=dc*(d-bias);
+  x+d-bias;
+);
+function outputAmp(x) local(u) (
+  u=abs(x)-1;
+  u>0 ? (x<0?-1:1)*(1+u/sqrt(1+16*u*u)) : x;
+);
+chargeMemory=1-exp(-1/(.58*srate));
+forgetMemory=1-exp(-1/(2.8*srate));
+powerRate=1-exp(-1/(.003*srate));
+holdFall=exp(-1/(.0015*srate));
+colorReady=0;
+ext_nodenorm=1;
+quietLimit=ceil(2.5*srate);
+quiet=quietLimit;
+function clearBias() instance(bias) (bias=0;);
+function clearBell() instance(z,u,v) (u=v=0;);
+function clearFilter() instance(z,u,v) (z=u=v=0;);
+
+// A dual-mono stream needs only one signal path. Before its first
+// different sample, seed every right-side state from the shared history.
+function saveFilter() instance(z,u,v) (savedZ=z;savedU=u;savedV=v;);
+function loadFilter() instance(z,u,v) (z=savedZ;u=savedU;v=savedV;);
+function saveBias() instance(bias) (savedBias=bias;);
+function loadBias() instance(bias) (bias=savedBias;);
+function splitStereo() (
+  mono=0;
+  inL.saveBias();inR.loadBias();
+  scL.saveFilter();scR.loadFilter();
+  audioL.saveFilter();audioR.loadFilter();
+  pathL.saveBias();pathR.loadBias();
+  memcpy(384+pos,64+pos,19);
+  memcpy(544+pos,224+pos,19);
+  memcpy(736,704,32);
+);
+
+@slider
+inGoal=exp(db*slider1);outGoal=exp(db*slider4);
+previousMode=mode;
+mode=max(0,min(7,floor(slider5+.5)));
+opto=mode==5;nuke=mode==7;
+mode!=previousMode ? (
+  meanPower=holdPeak*holdPeak;
+  mode==0 ? (scL.clearFilter();scR.clearFilter(););
+);
+ratio=0[mode];
+slope=nuke?1:1-1/ratio;
+threshold=8[mode];knee=16[mode];
+// The 2:1 curve broadens with slower integration and longer recovery.
+mode==1 ? knee=15+7.5*(log(slider2/.05)/log(600)+log(slider3/50)/log(70));
+kneeMin=threshold-.5*knee;
+floorAmp=exp(db*kneeMin);
+kneeScale=.5/max(.001,knee);
+atkMs=slider2;
+mode>=1 && mode<=3 ? atkMs-=.025*exp(-20*(slider2-.05));
+attack=1-exp(-1000/(srate*atkMs));
+relSec=slider3*.001;
+release=1-exp(-1/(srate*min(3.5,max(.05,relSec*24[mode]))));
+opto ? (
+  lightRate=1-exp(-1000/(srate*min(.6,.08*atkMs)));
+  longRelease=1-exp(-1/(srate*(.65+19.35*(relSec-.05)/3.45)));
+) : (slowCell=0;exposure=0;);
+nuke ? (
+  snap=1-exp(-2.4/(srate*relSec));
+  tail=1-exp(-.52/(srate*relSec));
+);
+// Preserve compressor memory across gaps. The idle path skips settled audio.
+ext_tail_size=ceil(srate*(opto?max(4,20*(.65+19.35*(relSec-.05)/3.45)):max(3,relSec*(nuke?40:24))))+19;
+colorMode=floor(slider7+.5);
+evenGoal=colorMode==1?.16:colorMode==2?.045:colorMode==3?.185:0;
+oddGoal=colorMode>=2;
+!colorReady ? (evenMix=evenGoal;oddMix=oddGoal;colorReady=1;);
+depthScale=.24+.26*(.3/(.3+relSec));
+moving=1;
+
+@block
+slider10=thdHold>0 && slider8>0;
+slider11=redHold>0 && slider8>0;
+meter=min(60,gr*mix);
+meter!=slider9 ? (slider9=meter;sliderchange(slider9););
+moving=abs(ig-inGoal)+abs(og-outGoal)+abs(mix-slider8)+abs(hpMix-slider6)+abs(bandMix-slider12)+abs(audioMix-slider13)+abs(evenMix-evenGoal)+abs(oddMix-oddGoal)>.000000000001;
+!moving ? (
+  audioMix>0 && !slider13 ? (audioL.clearFilter();audioR.clearFilter(););
+  bandMix>0 && !slider12 ? (scL.clearBell();scR.clearBell(););
+  ig=inGoal;og=outGoal;mix=slider8;hpMix=slider6;bandMix=slider12;
+  audioMix=slider13;evenMix=evenGoal;oddMix=oddGoal;
+);
+wasColoring=coloring;
+coloring=colorMode>0 || evenMix>0 || oddMix>0;
+wasColoring && !coloring ? (
+  pathL.clearBias();pathR.clearBias();
+  memset(224,0,160);memset(544,0,160);
+);
+filtered=hpMix>0 || bandMix>0 || slider6>0 || slider12>0;
+straight=mix==1 && !moving;
+
+@sample
+key_pair=slider14;
+key_on=key_pair>=2 && key_pair+1<num_ch;
+key_l=spl0; key_r=spl1;
+key_on ? (
+ key_l=spl(key_pair); key_r=spl(key_pair+1);
+ spl(key_pair)=0; spl(key_pair+1)=0;
+);
+moving ? (
+  ig+=slew*(inGoal-ig);og+=slew*(outGoal-og);mix+=slew*(slider8-mix);
+  hpMix+=slew*(slider6-hpMix);bandMix+=slew*(slider12-bandMix);
+  audioMix+=slew*(slider13-audioMix);
+  evenMix+=slew*(evenGoal-evenMix);oddMix+=slew*(oddGoal-oddMix);
+);
+abs(spl0)+abs(spl1)>0.000000000000000000000001 ? quiet=0 : quiet<quietLimit ? (
+  quiet+=1;
+  quiet==quietLimit ? (
+    memset(64,0,704);mono=1;
+    audioL.clearFilter();audioR.clearFilter();scL.clearFilter();scR.clearFilter();
+    inL.clearBias();inR.clearBias();pathL.clearBias();pathR.clearBias();
+    holdPeak=meanPower=0;
+  );
+);
+quiet>=quietLimit ? (
+  spl0=spl1=0;
+  opto && exposure>0 ? (
+    exposure-=forgetMemory*exposure;
+    exposure<.0000000001 ? exposure=0;
+  );
+  gr>0 ? (
+    slowCell-=longRelease*slowCell;
+    slowCell<.0000000001 ? slowCell=0;
+    rate=nuke?tail+(snap-tail)*gr/(3+gr):mode==0?unload:release;
+    gr+=(slowCell-gr)*rate;
+    gr<.000000001 ? gr=slowCell=0;
+  );
+) : (
+mono && (abs(spl0-spl1)>0 || abs(key_l-key_r)>0) ? splitStereo();
+pos==0 ? (
+  memcpy(192,64,19);
+  coloring ? memcpy(352,224,19);
+  !mono ? (
+    memcpy(512,384,19);
+    coloring ? memcpy(672,544,19);
+  );
+  pos=128;
+);
+pos-=1;
+dry=704+(pos&31);
+dry[0]=spl0;
+l=spl0*ig;
+inputPeak=abs(l);
+l=inL.inputAmp(l);
+!mono ? (
+  dry[32]=spl1;
+  r=spl1*ig;
+  inputPeak=max(inputPeak,abs(r));
+  r=inR.inputAmp(r);
+);
+mode>0 ? (
+  sense_l=key_on ? keyL.inputAmp(key_l*ig) : l;
+  !mono ? sense_r=key_on ? keyR.inputAmp(key_r*ig) : r;
+  filtered ? (
+    peak=abs(scL.detector(sense_l));
+    !mono ? peak=max(peak,abs(scR.detector(sense_r)));
+  ) : (
+    // Keep the detector HP integrator current for automation.
+    scL.trackHP(sense_l);
+    !mono ? scR.trackHP(sense_r);
+    peak=mono?abs(sense_l):max(abs(sense_l),abs(sense_r));
+  );
+  // Rectifier holds zero crossings. The gentle and optical detectors
+  // integrate power over different intervals before computing reduction.
+  holdPeak=max(peak,holdPeak*holdFall);
+  opto ? (
+    meanPower+=lightRate*(peak*peak-meanPower);
+    sensed=sqrt(max(0,meanPower));
+  ) : mode==1 ? (
+    meanPower+=powerRate*(peak*peak-meanPower);
+    sensed=.5*(holdPeak+sqrt(max(0,meanPower)));
+  ) : sensed=holdPeak;
+  sensed<=floorAmp ? target=0 : (
+    d=log(sensed)/db-kneeMin;
+    target=slope*(d<knee?d*d*kneeScale:d-.5*knee);
+  );
+  opto ? (
+    // Slowly occupied traps impose a floor during release. A short flash
+    // cannot charge them like sustained light, even at the same peak GR.
+    light=min(1,target/15);
+    exposure+=(light-exposure)*(light>exposure?chargeMemory:forgetMemory);
+    trapped=target*(.18+.52*exposure);
+    slowCell+=(trapped-slowCell)*(trapped>slowCell?chargeMemory:longRelease);
+    target=max(target,slowCell);
+    rate=target>gr?attack:release;
+  ) : (
+    rate=target>gr?attack:nuke?tail+(snap-tail)*(gr-target)/(3+gr-target):release;
+  );
+  gr+=(target-gr)*rate;
+) : (
+  gr-=unload*gr;
+  holdPeak=meanPower=0;
+);
+gr<.000000001 ? gr=0;
+gain=gr>0?exp(-db*gr):1;
+audioMix>0 ? (
+  l+=audioMix*(audioL.audioHP(l)-l);
+  !mono ? r+=audioMix*(audioR.audioHP(r)-r);
+);
+l*=gain;
+!mono ? r*=gain;
+coloring ? (
+  depth=min(1,gr/16)*depthScale;
+  asym=evenMix*(1+depth);
+  drive=abs(l);
+  l=pathL.color(l,pos+64);
+  !mono ? (
+    drive=max(drive,abs(r));
+    r=pathR.color(r,pos+384);
+  );
+) : (
+  pos[64]=l;l=pos[83];
+  !mono ? (pos[384]=r;r=pos[403];);
+);
+vL=l*og;
+vR=mono?vL:r*og;
+outputPeak=max(abs(vL),abs(vR));
+outputPeak>1 ? (
+  spl0=outputAmp(vL);spl1=outputAmp(vR);
+) : (spl0=vL;spl1=vR;);
+!straight ? (
+  readDry=704+((pos+19)&31);
+  spl0=readDry[0]+mix*(spl0-readDry[0]);
+  spl1=mono?spl0:readDry[32]+mix*(spl1-readDry[32]);
+);
+thdHold>0 ? thdHold-=1;
+redHold>0 ? redHold-=1;
+slider8>0 ? (
+  // Peak thresholds approximate steady-sine THD, not an FFT of the program.
+  inputPeak>1.62 ? thdHold=lampHold;
+  inputPeak>1.8 || outputPeak>=1 ? redHold=lampHold;
+  colorMode>0 ? (
+    colorMode==1 ? (yellow=.126/(1+depth);red=.564/(1+2.25*depth);)
+    : colorMode==2 ? (yellow=.202-.028*depth;red=.384-.018*depth;)
+    : (yellow=.104/(1+depth);red=.285-.146*depth;);
+    drive>=yellow ? thdHold=lampHold;
+    drive>=red ? redHold=lampHold;
+  );
+);
+
+);
+@gfx 1100 161
+cp_width=1340; cp_height=166;
+// Shared panel code, in panel coordinates. No DSP buffers or audio state.
+function cp_hit(n,x,y,w,h) (
+  abs(cp_mx-x)<=w && abs(cp_my-y)<=h ? cp_hover=n;
+);
+function cp_change(n,v) (
+  slider(n)!=v ? (
+    slider(n)=v;
+    slider_automate(2^(n-1));
+  );
+);
+function cp_control(n,kind,lo,hi,step,def,x,y,r) local(amount,v,delta,finish) (
+  cp_hover==n && !cp_active && (cp_press || mouse_wheel) ? (
+    v=slider(n);
+    mouse_wheel ? (
+      v+=sign(mouse_wheel)*max(step,(hi-lo)/(cp_fine?1000:100));
+      mouse_wheel=0; finish=1;
+    ) : kind==1 ? (
+      v=v>=hi ? lo : v+step; finish=1;
+    ) : kind==4 ? (
+      v=cp_mx<x ? lo : hi; finish=1;
+    ) : kind==5 ? (
+      v=(mouse_cap&8) ? hi : 3-floor((cp_my-y+86)/43); finish=1;
+    ) : kind==6 ? (
+      v=floor((cp_mx-x+96)/24); finish=1;
+    ) : (
+      ce_double(-n) ? (
+        v=def; finish=1;
+      ) : (
+        cp_active=n; cp_raw=v;
+      );
+    );
+    cp_change(n,min(hi,max(lo,lo+floor((v-lo)/step+0.5)*step)));
+    finish ? slider_automate(2^(n-1),1);
+  );
+  cp_active==n && !cp_press ? (
+    delta=kind==2 ? cp_dx/(2*r) : kind==3 ? cp_dy/(2*r) : (cp_dy+cp_dx)*cp_scale/200;
+    delta!=0 ? (
+      ce_last=0;
+      cp_raw=min(hi,max(lo,cp_raw+delta*(hi-lo)*(cp_fine?0.15:1)));
+      cp_change(n,min(hi,max(lo,lo+floor((cp_raw-lo)/step+0.5)*step)));
+    );
+  );
+  min(1,max(0,(slider(n)-lo)/(hi-lo)));
+);
+function cp_tile(sx,sy,w,h,x,y,a) (
+  gfx_blit(0,1,a,sx,sy,w,h,cp_x+(x-w/2)*cp_scale,cp_y+(y-h/2)*cp_scale,w*cp_scale,h*cp_scale);
+);
+function cp_line(x,y,u,v) (
+  gfx_line(cp_x+x*cp_scale,cp_y+y*cp_scale,cp_x+u*cp_scale,cp_y+v*cp_scale,1);
+);
+function cp_meter(x,y,w,h,db) local(a,t) (
+  db=max(0,db);
+  t=db<3 ? db : db<7 ? 3+(db-3)/2 : db<10 ? 5+(db-7)/3 : 6+min(2,(db-10)/5);
+  a=.56-.14*t;
+  gfx_set(.13,.09,.06,1);
+  cp_line(x,y+h*.34,x+w*.77*sin(a),y+h*(.42+(74-154*cos(a))/110));
+);
+function cp_dot(x,y,r) (
+  gfx_circle(cp_x+x*cp_scale,cp_y+y*cp_scale,r*cp_scale,1,1);
+);
+function cp_bar(x,y,count,pitch,vertical,db) local(j) (
+  j=0;
+  loop(min(count,max(0,floor(db/2+.5))),
+    gfx_set(1,.3,.1,1);
+    cp_dot(x+(!vertical)*j*pitch,y+vertical*j*pitch,3.7);
+    j+=1;
+  );
+);
+function cp_fader(x,n) local(j) (
+  gfx_set(.88,.89,.88,1);
+  gfx_x=cp_x+(x-43)*cp_scale;gfx_y=cp_y+550*cp_scale;
+  gfx_setfont(2,"Arial",max(10,17*cp_scale));
+  gfx_printf(n==3 ? "%.1f dBFS" : "%.1f dB",slider(n));
+  ce_field(100+n,n,cp_x+(x-47)*cp_scale,cp_y+546*cp_scale,98*cp_scale,26*cp_scale,n==1?0:-48,n==1?48:0,.1,1,0);
+  j=0;
+  loop(min(24,max(0,floor(slider(n+3)/2+.5))),
+    gfx_set(n==1?.46:1,n==1?.89:n==2?.73:.55,n==1?.77:.44,1);
+    gfx_rect(cp_x+(x+48)*cp_scale,cp_y+(152+(n==1?23-j:j)*15.4)*cp_scale,12*cp_scale,12*cp_scale);
+    j+=1;
+  );
+);
+// Retain the panel when input, automation, and visible meters are idle.
+gfx_clear=-1;
+ce_begin();
+cp_clock=time_precise();
+ce_was || !cp_painted || cp_clock-cp_painted>=.5 || gfx_w!=cp_w || gfx_h!=cp_h ||
+ mouse_x!=cp_px || mouse_y!=cp_py || mouse_cap || mouse_wheel || cp_down || cp_active ||
+ cp_old_slider1!==slider1 ||
+ cp_old_slider2!==slider2 ||
+ cp_old_slider3!==slider3 ||
+ cp_old_slider4!==slider4 ||
+ cp_old_slider5!==slider5 ||
+ cp_old_slider6!==slider6 ||
+ cp_old_slider7!==slider7 ||
+ cp_old_slider9!==slider9 ||
+ cp_old_slider12!==slider12 ||
+ cp_old_slider13!==slider13 ? (
+ cp_w=gfx_w; cp_h=gfx_h; cp_painted=cp_clock;
+ cp_old_slider1=slider1;
+ cp_old_slider2=slider2;
+ cp_old_slider3=slider3;
+ cp_old_slider4=slider4;
+ cp_old_slider5=slider5;
+ cp_old_slider6=slider6;
+ cp_old_slider7=slider7;
+ cp_old_slider9=slider9;
+ cp_old_slider12=slider12;
+ cp_old_slider13=slider13;
+cp_scale=max(.001,min(gfx_w/cp_width,(gfx_h-25)/cp_height));
+cp_x=(gfx_w-cp_width*cp_scale)/2;
+cp_y=max(0,(gfx_h-25-cp_height*cp_scale)/2);
+cp_mx=(mouse_x-cp_x)/cp_scale;
+cp_my=(mouse_y-cp_y)/cp_scale;
+cp_dx=(mouse_x-cp_px)/cp_scale; cp_dy=(cp_py-mouse_y)/cp_scale;
+cp_px=mouse_x; cp_py=mouse_y;
+cp_hover=0; cp_press=(mouse_cap&1) && !cp_down;
+cp_down=mouse_cap&1; cp_fine=mouse_cap&8;
+!cp_down && cp_active ? (slider_automate(2^(cp_active-1),1); cp_active=0;);
+gfx_set(.075,.08,.09,1); gfx_rect(0,0,gfx_w,gfx_h);
+gfx_getimgdim(0,cp_iw,cp_ih);
+
+cp_iw>0 ? (
+gfx_blit(0,1,0,0,0,1340,166,cp_x,cp_y,1340*cp_scale,166*cp_scale);
+cp_hit(5,304,60,96,16);
+cp_hit(6,488,49,41,18);
+cp_hit(7,488,117,41,18);
+cp_hit(1,620,75,48,48);
+cp_hit(2,780,75,48,48);
+cp_hit(3,940,75,48,48);
+cp_hit(4,1100,75,48,48);
+cp_hit(12,1204,72,18,18);
+cp_hit(13,1272,72,18,18);
+cp_f=cp_control(5,6,0,7,1,3,304,60,96);
+gfx_set(1,.3,.17,1);cp_dot(220+24*slider5,60,5);
+cp_f=cp_control(6,1,0,1,1,0,488,49,41);
+cp_tile(2+floor(cp_f*1+.5)*86,172,82,36,488,49,0);
+cp_f=cp_control(7,1,0,3,1,0,488,117,41);
+cp_tile(174+floor(cp_f*3+.5)*86,172,82,36,488,117,0);
+cp_f=cp_control(1,0,-24,24,0.1,0,620,75,48);
+cp_tile(518,172,112,112,620,75,(cp_f-.5)*4.65);
+cp_f=cp_control(2,0,0.05,30,0.05,10,780,75,48);
+cp_tile(634,172,112,112,780,75,(cp_f-.5)*4.65);
+cp_f=cp_control(3,0,50,3500,1,120,940,75,48);
+cp_tile(750,172,112,112,940,75,(cp_f-.5)*4.65);
+cp_f=cp_control(4,0,-24,24,0.1,0,1100,75,48);
+cp_tile(866,172,112,112,1100,75,(cp_f-.5)*4.65);
+cp_f=cp_control(12,1,0,1,1,0,1204,72,18);
+cp_tile(982+floor(cp_f*1+.5)*40,172,36,36,1204,72,0);
+cp_f=cp_control(13,1,0,1,1,0,1272,72,18);
+cp_tile(1062+floor(cp_f*1+.5)*40,172,36,36,1272,72,0);
+cp_bar(219,114,20,11,0,slider9);
+cp_hover && !ce_edit ? cp_pin=cp_hover; cp_read=cp_active?cp_active:cp_pin; gfx_setfont(1,"Arial",14);gfx_set(.89,.9,.9,1);gfx_x=10;gfx_y=gfx_h-20;
+!cp_read ? gfx_drawstr("Shift: Fine    /    Double-Click Knob Or Fader To Reset, Value To Edit");
+cp_read==1 ? (
+gfx_printf("Input (dB)    %.2f",slider1);
+ce_field(1,1,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-24,24,0.1,1,0);
+);
+cp_read==2 ? (
+gfx_printf("Attack (ms)    %.2f",slider2);
+ce_field(2,2,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0.05,30,0.05,1,0);
+);
+cp_read==3 ? (
+gfx_printf("Release (ms)    %.2f",slider3);
+ce_field(3,3,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,50,3500,1,1,0);
+);
+cp_read==4 ? (
+gfx_printf("Output (dB)    %.2f",slider4);
+ce_field(4,4,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-24,24,0.1,1,0);
+);
+cp_read==5 ? (
+gfx_drawstr("Ratio    ");
+slider5==0.0 ? gfx_drawstr("1");
+slider5==1.0 ? gfx_drawstr("2");
+slider5==2.0 ? gfx_drawstr("3");
+slider5==3.0 ? gfx_drawstr("4");
+slider5==4.0 ? gfx_drawstr("6");
+slider5==5.0 ? gfx_drawstr("10");
+slider5==6.0 ? gfx_drawstr("20");
+slider5==7.0 ? gfx_drawstr("Nuke");
+ce_found=0;
+ce_option(5,0.0,"1");
+ce_option(5,1.0,"2");
+ce_option(5,2.0,"3");
+ce_option(5,3.0,"4");
+ce_option(5,4.0,"6");
+ce_option(5,5.0,"10");
+ce_option(5,6.0,"20");
+ce_option(5,7.0,"Nuke");
+ce_field(5,5,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,7,1,1,1);
+);
+cp_read==6 ? (
+gfx_drawstr("Detector HP    ");
+slider6==0.0 ? gfx_drawstr("Off");
+slider6==1.0 ? gfx_drawstr("On");
+ce_found=0;
+ce_option(6,0.0,"Off");
+ce_option(6,1.0,"On");
+ce_field(6,6,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+cp_read==7 ? (
+gfx_drawstr("Color    ");
+slider7==0.0 ? gfx_drawstr("Clean");
+slider7==1.0 ? gfx_drawstr("Dist 2");
+slider7==2.0 ? gfx_drawstr("Dist 3");
+slider7==3.0 ? gfx_drawstr("Legacy Combined");
+ce_found=0;
+ce_option(7,0.0,"Clean");
+ce_option(7,1.0,"Dist 2");
+ce_option(7,2.0,"Dist 3");
+ce_option(7,3.0,"Legacy Combined");
+ce_field(7,7,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,3,1,1,1);
+);
+cp_read==12 ? (
+gfx_drawstr("Detector Band Emphasis    ");
+slider12==0.0 ? gfx_drawstr("Off");
+slider12==1.0 ? gfx_drawstr("On");
+ce_found=0;
+ce_option(12,0.0,"Off");
+ce_option(12,1.0,"On");
+ce_field(12,12,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+cp_read==13 ? (
+gfx_drawstr("Audio HP    ");
+slider13==0.0 ? gfx_drawstr("Off");
+slider13==1.0 ? gfx_drawstr("On");
+ce_found=0;
+ce_option(13,0.0,"Off");
+ce_option(13,1.0,"On");
+ce_field(13,13,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+ce_end();
+) : (gfx_set(1,.7,.4,1);gfx_x=10;gfx_y=10;gfx_drawstr("Panel Missing - Reinstall Console");
+!cp_fallback ? slider_show(slider1,1);
+!cp_fallback ? slider_show(slider2,1);
+!cp_fallback ? slider_show(slider3,1);
+!cp_fallback ? slider_show(slider4,1);
+!cp_fallback ? slider_show(slider5,1);
+!cp_fallback ? slider_show(slider6,1);
+!cp_fallback ? slider_show(slider7,1);
+!cp_fallback ? slider_show(slider12,1);
+!cp_fallback ? slider_show(slider13,1);
+cp_fallback=1;);
+);

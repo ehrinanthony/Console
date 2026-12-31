@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tape Lab • Console</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#141719;color:#e8e8de;max-width:1260px;padding:3vw;font:16px/1.5 system-ui}header,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+small,label,header{font:600 12px/1.5 Consolas,monospace;letter-spacing:1.6px;text-transform:uppercase;color:#f4ba75}
+header{border-bottom:1px solid #4a5050;padding-bottom:16px}h1{font-size:clamp(28px,4vw,50px);letter-spacing:-.045em;margin:10px 0 0;line-height:1.15}h2{font-size:19px;margin:0 0 8px}p{color:#bfc6c7;margin:8px 0 15px}main{display:grid;grid-template-columns:230px 1fr;gap:3vw;margin-top:26px}
+nav{display:flex;flex-direction:column;gap:3px}nav small{margin:13px 0 5px}button,select{font:inherit;background:#252a2c;color:inherit;border:1px solid #393f42;padding:9px 13px;cursor:pointer;border-radius:5px}nav button{text-align:left;border-color:transparent;background:none}button:hover{background:#353b3d}button.on{background:#f6bf7d;color:#151617;font-weight:600}
+section{padding:20px;background:#1d2224;border:1px solid #353c3f;border-radius:10px;margin:15px 0}svg{width:100%;display:block}article{min-width:0}.stat{font:14px/1.5 Consolas,monospace;color:#99e2cd}
+a{color:#a6e0d3;text-underline-offset:4px;overflow-wrap:anywhere}li{margin:8px 0}ul{padding-left:20px}progress{width:100%;height:7px;accent-color:#f6bf7d}#config{max-width:100%}#desc{margin-bottom:0}.muted{font-size:14px;color:#acb6b7}
+@media(max-width:760px){main{grid-template-columns:1fr;gap:10px}nav{display:grid;grid-template-columns:1fr 1fr}nav small{display:none}nav button{padding:5px;font-size:14px}section{padding:13px}header{font-size:10px}}
+</style>
+<header><span>Console &nbsp; / &nbsp; Tape Lab</span><span>12 machines &nbsp; · &nbsp; 18 configurations</span></header>
+<main><nav id="machines" aria-label="Machines"></nav><article>
+<div class="row"><small id="kind"></small><select id="config" aria-label="Recording configuration"></select></div>
+<h1 id="title"></h1><p id="format"></p>
+<section><div class="row"><h2>Listening test</h2><div class="row"><button id="play">Play Loop</button><button id="dry">Dry</button><button id="wet" class="on">Studio</button><button id="physical">Physical</button></div></div>
+<p class="stat" id="physicalInfo"></p><progress id="bar" value="0" max="6"></progress>
+<p class="muted">Start at low volume. Six seconds of synthetic test signals, RMS matched. Switch between the original and the model during playback. No hardware audio.</p>
+<div class="stat">35 Hz &nbsp; / &nbsp; 80 Hz &nbsp; / &nbsp; Bass decay &nbsp; / &nbsp; Noise burst &nbsp; / &nbsp; Two tones &nbsp; / &nbsp; Filtered noise</div></section>
+<section><div class="row"><h2>Studio · Small-signal response</h2><span class="stat" id="type"></span></div>
+<svg id="plot" viewBox="0 0 750 205" role="img" aria-label="Model magnitude in decibels by frequency"></svg>
+<div class="stat" id="thd"></div><p class="muted" id="metric"></p></section>
+<h2>Evidence and limits</h2><p id="desc"></p>
+<section><h2>Reference library</h2><p class="muted">Manuals and tests establish targets. Videos, comparisons and owner reports provide listening leads. Some use other revisions, track formats or software.</p><ul id="links"></ul><h2>Modeling methods</h2><ul id="general"></ul></section>
+</article></main>
+<script>
+const models=@@DATA@@,audio=@@AUDIO@@,general=@@GENERAL@@;
+const $=id=>document.getElementById(id);
+let selected,ctx,start=0,playing=false,dry=false,physical=false,voices=[],sequence=0;
+const cache={};
+function refs(id,list){
+ $(id).replaceChildren(...list.map(([t,url])=>{let li=document.createElement('li'),a=document.createElement('a');a.href=url;a.textContent=t;a.target='_blank';a.rel='noopener';li.append(a);return li}))
+}
+refs('general',general)
+function chart(m){
+ let x=f=>50+680*Math.log10(f/20)/3,y=d=>61-13*d,s='';
+ for(let d of [4,2,0,-2,-4,-6,-8]){
+ s+='<path stroke="'+(d===0?'#798482':'#364043')+'" d="M50 '+y(d)+'h680"/><text x="8" y="'+(y(d)+5)+'">'+d+'</text>'}
+ for(let f of [20,50,100,200,500,1000,2000,5000,10000,20000]){
+ s+='<path stroke="#364043" d="M'+x(f)+' 9v163"/><text text-anchor="middle" x="'+x(f)+'" y="194">'+(f<1000?f:f/1000+'k')+'</text>'}
+ s+='<polyline fill="none" stroke="#f6bf7d" stroke-width="3" points="'+m.curve.map((d,i)=>(50+680*i/(m.curve.length-1))+','+y(d)).join(' ')+'"/>';
+ $('plot').innerHTML='<g fill="#c6cfce" font-family="monospace" font-size="15">'+s+'</g>'
+}
+function show(m){
+ selected=m;for(let b of $('machines').children)b.classList.toggle('on',b.textContent===m.name)
+ let options=models.filter(a=>a.name===m.name);
+ $('config').replaceChildren(...options.map(a=>new Option(({'388':'NR Off','388_dbx':'dbx Response','dragon':'ZX Metal','dragon_I':'EX-II Ferric','dragon_II':'SX Type II'}[a.id]||'Speed')+'  ·  '+a.ips+' ips',a.id,false,m.id===a.id)));$('config').hidden=options.length<2;
+ $('title').textContent=m.name;$('kind').textContent=m.evidence;$('format').textContent=m.format+'   /   '+m.ips+' ips';
+ $('desc').textContent=m.notes;$('type').textContent=m.stats.trace_rms?'Digitized magnitude · dB / Hz':'Estimated shape · dB / Hz';
+ $('thd').textContent='1 kHz THD at −20 / 0 / +6 / +12 dB     '+[-20,0,6,12].map(l=>m.stats[l].THD.toFixed(3)+'%').join('   ·   ');
+ $('metric').textContent='Rendered levels relative to a −18 dBFS peak reference. '+(m.stats.trace_rms?'Held-out plot reconstruction error '+m.stats.trace_rms.toFixed(3)+' dB RMS. This tests chart reconstruction only.':'The response between published test points is provisional.');
+ $('physicalInfo').textContent='Physical adds magnetic memory, motion and hiss. '+({'388_dbx':'Type I compander active.','244':'Cassette compander active.','b215':'Two sliding bands active. Tape polarity inverted.'}[m.id]||'Noise reduction off.');
+ chart(m);refs('links',m.sources);if(playing)sync()
+}
+$('config').onchange=()=>show(models.find(m=>m.id===$('config').value))
+let groups=[['Open reel',['a800','a820','atr102','j37','mm1200','b77','388']],['Cassette',['dragon','b215','d6c']],['Portastudio',['244','424']]];
+for(let [label,keys] of groups){let h=document.createElement('small');h.textContent=label;$('machines').append(h);for(let key of keys){let m=models.find(x=>x.id===key),b=document.createElement('button');b.textContent=m.name;b.onclick=()=>show(m);$('machines').append(b)}}
+function mix(){voices.forEach(([s,g],i)=>g.gain.setTargetAtTime(i===(dry?0:physical?2:1)?1:0,ctx.currentTime,.007));$('dry').classList.toggle('on',dry);$('wet').classList.toggle('on',!dry&&!physical);$('physical').classList.toggle('on',physical&&!dry)}
+function stop(){sequence++;for(let [s,g] of voices){g.gain.setTargetAtTime(0,ctx.currentTime,.005);s.stop(ctx.currentTime+.04)}voices=[]}
+async function sync(){
+ let id=++sequence;
+ let buffers=await Promise.all(['dry',selected.id,selected.id+'_physical'].map(async k=>cache[k]??=await ctx.decodeAudioData(Uint8Array.from(atob(audio[k]),c=>c.charCodeAt(0)).buffer)))
+ if(id!==sequence||!playing)return;stop();let when=ctx.currentTime+.02;
+ for(let buffer of buffers){let s=ctx.createBufferSource(),g=ctx.createGain();g.gain.value=0;s.buffer=buffer;s.loop=true;s.connect(g).connect(ctx.destination);s.start(when,(when-start)%6);voices.push([s,g])}mix()
+}
+$('dry').onclick=()=>{dry=true;mix()};$('wet').onclick=()=>{dry=false;physical=false;mix()};$('physical').onclick=()=>{dry=false;physical=true;mix()}
+$('play').onclick=async()=>{ctx??=new AudioContext();await ctx.resume();playing=!playing;$('play').textContent=playing?'Stop':'Play Loop';if(playing){start=ctx.currentTime;sync()}else stop()}
+setInterval(()=>{$('bar').value=playing?(ctx.currentTime-start)%6:0},60)
+show(models.find(m=>m.id==='mm1200'))
+</script></html>

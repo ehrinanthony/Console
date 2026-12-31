@@ -1,0 +1,7 @@
+desc:Console Solo Test Meter
+options:gmem=ConsoleSoloTest
+@block
+gmem[0]=left;gmem[1]=right;gmem[2]+=1;
+left=right=0;
+@sample
+left=max(left,abs(spl0));right=max(right,abs(spl1));

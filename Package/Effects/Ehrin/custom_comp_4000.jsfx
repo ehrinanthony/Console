@@ -1,0 +1,340 @@
+desc:Console Comp - 4000
+// Generated from channel_dynamics.jsfx by tools/custom_modules.py
+slider1:1<0,1,1{Out,In}>-Dynamics
+slider2:1<1,20.1,0.01>-Ratio (fully clockwise = limit)
+slider3:0<-20,10,0.1>-Compressor threshold
+slider4:0.4<0.1,4,0.001>-Compressor release (s)
+slider5:0<0,1,1{Normal,Fast}>-Compressor attack
+slider6:-20<-30,10,0.1>-Gate threshold
+slider7:0<0,40,0.1>-Gate range
+slider8:0.4<0.1,4,0.001>-Gate release (s)
+slider9:0<0,1,1{Gate,Expand}>-Gate mode
+slider10:0<0,1,1{Normal,Fast}>-Gate attack
+slider11:0<0,80,0.01>-Compression meter
+slider12:0<0,40,0.01>-Gate meter
+
+slider13:0<0,126,1>-Console detector pair offset
+slider14:0<0,126,2>-Console monitor pair offset
+options:gmem=Console4000StereoLink
+slider15:0<0,1999967,1>-Console link endpoint
+slider16:0<0,1,1>-Console gate follows key
+slider17:0<0,1,1>-Console overload
+options:want_all_kb
+import console_entry.jsfx-inc
+filename:0,custom_comp_4000.png
+@init
+slider1=1;
+function crest38(x) instance(a,b) local(d,curv,p) (
+  p=abs(x);
+  abs(b)>abs(a) && abs(b)>p ? (
+    curv=2*b-a-x; d=x-a;
+    abs(curv)>0.000000000001 ? p=max(p,abs(b+d*d/(8*curv)));
+  );
+  a=b;b=x;p;
+);
+db_to_log = log(10)/20;
+det_decay = exp(-1/(0.004*srate));
+switch_step = 1/(0.003*srate);
+meter_decay = exp(-1/(0.12*srate));
+
+@slider
+slider1=1;
+slope = slider2 >= 20.095 ? 1 : 1-1/slider2;
+// Quadratic knees anchored by the two 82E10 service alignment readings.
+knee = slider5 ? 32 : 20;
+comp_attack = 20/((slider5 ? 0.003 : 0.030)*srate);
+comp_release = 1-exp(-1/(slider4*srate));
+makeup = 0.5*(10-slider3)*slope;
+gate_open_step = slider10 ? 40/(0.0001*srate) : 30/(0.0015*srate);
+gate_close_step = 40/(slider8*srate);
+// Threshold-dependent Schmitt window. Endpoint values are estimates.
+close_threshold = slider6-(2+0.15*(10-slider6));
+
+@block
+// Read only fresh peer blocks. Never feed the combined envelope back.
+ssl_peer=0;
+slider15>=2 ? (
+ ssl_tx=slider15*4;
+ ssl_rx=ssl_tx+((slider15%2)==0 ? 4 : -4);
+ gmem[ssl_tx]=ssl_block_peak;
+ gmem[ssl_tx+1]+=1;
+ ssl_seq=gmem[ssl_rx+1];
+ ssl_seq!=ssl_last ? (ssl_peer=gmem[ssl_rx];ssl_last=ssl_seq;);
+);
+ssl_block_peak=0;
+slider17=ssl_hold>0;
+slider11 = meter_c;
+slider12 = meter_g;
+
+@sample
+ssl_pair=slider14;
+ssl_mon=ssl_pair>=2 && ssl_pair+1<num_ch;
+ssl_mon ? (
+ ssl_l=spl0;ssl_r=spl1;
+ spl0=spl(ssl_pair);spl1=spl(ssl_pair+1);
+);
+ssl_in=max(abs(spl0),abs(spl1));
+sc_active=slider13>=2 && slider13+1<num_ch;
+sc_l=spl0;sc_r=spl1;
+sc_active ? (
+ sc_l=spl(slider13);sc_r=spl(slider13+1);
+ spl(slider13)=0;spl(slider13+1)=0;
+);
+slider15>=2 ? ssl_block_peak=max(ssl_block_peak,max(abs(sc_l),abs(sc_r)));
+wet = min(1,max(0,wet+(slider1 ? switch_step : -switch_step)));
+wet > 0 && (slope > 0 || slider7 > 0 || comp_gr > 0.00001 || gate_gr > 0) ? (
+  // Stereo-linked peak envelope. One gain element retains the stereo image.
+  peak = max(max(crestL.crest38(sc_l),crestR.crest38(sc_r)),peak*det_decay);
+  peak=max(peak,ssl_peer);
+  level = 18+log(max(peak,0.000000000001))/db_to_log;
+  over = level-slider3;
+  target = over <= -knee/2 ? 0 : over >= knee/2 ? over : (over+knee/2)^2/(2*knee);
+  target *= slope;
+  target > comp_gr ? comp_gr = min(target,comp_gr+comp_attack)
+                   : comp_gr += (target-comp_gr)*comp_release;
+  // Custom retains its full-band gate. The 4000 keys both detectors.
+  sc_active && !slider16 ? (
+    gate_peak=max(max(gateL.crest38(spl0),gateR.crest38(spl1)),gate_peak*det_decay);
+    level=18+log(max(gate_peak,0.000000000001))/db_to_log;
+  ) : gate_peak=peak;
+  level >= slider6 ? opened = 1 : level < close_threshold ? opened = 0;
+  gate_target = opened ? 0 : slider9 ? min(slider7,max(0,close_threshold-level)) : slider7;
+  gate_gr = gate_target < gate_gr ? max(gate_target,gate_gr-gate_open_step)
+                                  : min(gate_target,gate_gr+gate_close_step);
+  gain = exp((makeup-comp_gr-gate_gr)*wet*db_to_log);
+  spl0 *= gain;
+  spl1 *= gain;
+  meter_c = max(comp_gr*wet,meter_c*meter_decay);
+  meter_g = max(gate_gr*wet,meter_g*meter_decay);
+) : (
+  gate_peak = peak = comp_gr = gate_gr = meter_c = meter_g = opened = 0;
+);
+
+ssl_hold=max(ssl_in,max(abs(spl0),abs(spl1)))>=0.630957 ? srate*.6 : max(0,ssl_hold-1);
+
+ssl_mon ? (
+ spl(ssl_pair)=spl0;spl(ssl_pair+1)=spl1;
+ spl0=ssl_l;spl1=ssl_r;
+);
+@gfx 316 745
+cp_width=355; cp_height=808;
+// Shared panel code, in panel coordinates. No DSP buffers or audio state.
+function cp_hit(n,x,y,w,h) (
+  abs(cp_mx-x)<=w && abs(cp_my-y)<=h ? cp_hover=n;
+);
+function cp_change(n,v) (
+  slider(n)!=v ? (
+    slider(n)=v;
+    slider_automate(2^(n-1));
+  );
+);
+function cp_control(n,kind,lo,hi,step,def,x,y,r) local(amount,v,delta,finish) (
+  cp_hover==n && !cp_active && (cp_press || mouse_wheel) ? (
+    v=slider(n);
+    mouse_wheel ? (
+      v+=sign(mouse_wheel)*max(step,(hi-lo)/(cp_fine?1000:100));
+      mouse_wheel=0; finish=1;
+    ) : kind==1 ? (
+      v=v>=hi ? lo : v+step; finish=1;
+    ) : kind==4 ? (
+      v=cp_mx<x ? lo : hi; finish=1;
+    ) : kind==5 ? (
+      v=(mouse_cap&8) ? hi : 3-floor((cp_my-y+86)/43); finish=1;
+    ) : kind==6 ? (
+      v=floor((cp_mx-x+96)/24); finish=1;
+    ) : (
+      ce_double(-n) ? (
+        v=def; finish=1;
+      ) : (
+        cp_active=n; cp_raw=v;
+      );
+    );
+    cp_change(n,min(hi,max(lo,lo+floor((v-lo)/step+0.5)*step)));
+    finish ? slider_automate(2^(n-1),1);
+  );
+  cp_active==n && !cp_press ? (
+    delta=kind==2 ? cp_dx/(2*r) : kind==3 ? cp_dy/(2*r) : (cp_dy+cp_dx)*cp_scale/200;
+    delta!=0 ? (
+      ce_last=0;
+      cp_raw=min(hi,max(lo,cp_raw+delta*(hi-lo)*(cp_fine?0.15:1)));
+      cp_change(n,min(hi,max(lo,lo+floor((cp_raw-lo)/step+0.5)*step)));
+    );
+  );
+  min(1,max(0,(slider(n)-lo)/(hi-lo)));
+);
+function cp_tile(sx,sy,w,h,x,y,a) (
+  gfx_blit(0,1,a,sx,sy,w,h,cp_x+(x-w/2)*cp_scale,cp_y+(y-h/2)*cp_scale,w*cp_scale,h*cp_scale);
+);
+function cp_line(x,y,u,v) (
+  gfx_line(cp_x+x*cp_scale,cp_y+y*cp_scale,cp_x+u*cp_scale,cp_y+v*cp_scale,1);
+);
+function cp_meter(x,y,w,h,db) local(a,t) (
+  db=max(0,db);
+  t=db<3 ? db : db<7 ? 3+(db-3)/2 : db<10 ? 5+(db-7)/3 : 6+min(2,(db-10)/5);
+  a=.56-.14*t;
+  gfx_set(.13,.09,.06,1);
+  cp_line(x,y+h*.34,x+w*.77*sin(a),y+h*(.42+(74-154*cos(a))/110));
+);
+function cp_dot(x,y,r) (
+  gfx_circle(cp_x+x*cp_scale,cp_y+y*cp_scale,r*cp_scale,1,1);
+);
+function cp_bar(x,y,count,pitch,vertical,db) local(j) (
+  j=0;
+  loop(min(count,max(0,floor(db/2+.5))),
+    gfx_set(1,.3,.1,1);
+    cp_dot(x+(!vertical)*j*pitch,y+vertical*j*pitch,3.7);
+    j+=1;
+  );
+);
+function cp_fader(x,n) local(j) (
+  gfx_set(.88,.89,.88,1);
+  gfx_x=cp_x+(x-43)*cp_scale;gfx_y=cp_y+550*cp_scale;
+  gfx_setfont(2,"Arial",max(10,17*cp_scale));
+  gfx_printf(n==3 ? "%.1f dBFS" : "%.1f dB",slider(n));
+  ce_field(100+n,n,cp_x+(x-47)*cp_scale,cp_y+546*cp_scale,98*cp_scale,26*cp_scale,n==1?0:-48,n==1?48:0,.1,1,0);
+  j=0;
+  loop(min(24,max(0,floor(slider(n+3)/2+.5))),
+    gfx_set(n==1?.46:1,n==1?.89:n==2?.73:.55,n==1?.77:.44,1);
+    gfx_rect(cp_x+(x+48)*cp_scale,cp_y+(152+(n==1?23-j:j)*15.4)*cp_scale,12*cp_scale,12*cp_scale);
+    j+=1;
+  );
+);
+// Retain the panel when input, automation, and visible meters are idle.
+gfx_clear=-1;
+ce_begin();
+cp_clock=time_precise();
+ce_was || !cp_painted || cp_clock-cp_painted>=.5 || gfx_w!=cp_w || gfx_h!=cp_h ||
+ mouse_x!=cp_px || mouse_y!=cp_py || mouse_cap || mouse_wheel || cp_down || cp_active ||
+ cp_old_slider2!==slider2 ||
+ cp_old_slider3!==slider3 ||
+ cp_old_slider4!==slider4 ||
+ cp_old_slider5!==slider5 ||
+ cp_old_slider6!==slider6 ||
+ cp_old_slider7!==slider7 ||
+ cp_old_slider8!==slider8 ||
+ cp_old_slider9!==slider9 ||
+ cp_old_slider10!==slider10 ||
+ cp_old_slider11!==slider11 ||
+ cp_old_slider12!==slider12 ? (
+ cp_w=gfx_w; cp_h=gfx_h; cp_painted=cp_clock;
+ cp_old_slider2=slider2;
+ cp_old_slider3=slider3;
+ cp_old_slider4=slider4;
+ cp_old_slider5=slider5;
+ cp_old_slider6=slider6;
+ cp_old_slider7=slider7;
+ cp_old_slider8=slider8;
+ cp_old_slider9=slider9;
+ cp_old_slider10=slider10;
+ cp_old_slider11=slider11;
+ cp_old_slider12=slider12;
+cp_scale=max(.001,min(gfx_w/cp_width,(gfx_h-25)/cp_height));
+cp_x=(gfx_w-cp_width*cp_scale)/2;
+cp_y=max(0,(gfx_h-25-cp_height*cp_scale)/2);
+cp_mx=(mouse_x-cp_x)/cp_scale;
+cp_my=(mouse_y-cp_y)/cp_scale;
+cp_dx=(mouse_x-cp_px)/cp_scale; cp_dy=(cp_py-mouse_y)/cp_scale;
+cp_px=mouse_x; cp_py=mouse_y;
+cp_hover=0; cp_press=(mouse_cap&1) && !cp_down;
+cp_down=mouse_cap&1; cp_fine=mouse_cap&8;
+!cp_down && cp_active ? (slider_automate(2^(cp_active-1),1); cp_active=0;);
+gfx_set(.075,.08,.09,1); gfx_rect(0,0,gfx_w,gfx_h);
+gfx_getimgdim(0,cp_iw,cp_ih);
+
+cp_iw>0 ? (
+gfx_blit(0,1,0,0,0,355,808,cp_x,cp_y,355*cp_scale,808*cp_scale);
+cp_hit(2,89,187,37,37);
+cp_hit(3,236,187,37,37);
+cp_hit(4,89,325,37,37);
+cp_hit(5,234,308,18,18);
+cp_hit(6,87,529,36,36);
+cp_hit(7,231,529,36,36);
+cp_hit(8,88,681,35,35);
+cp_hit(9,207,685,29.5,18);
+cp_hit(10,282,685,18,18);
+cp_f=cp_control(2,0,1,20.1,0.01,1,89,187,37);
+cp_tile(2,814,86,86,89,187,(cp_f-.5)*4.65);
+cp_f=cp_control(3,0,-20,10,0.1,0,236,187,37);
+cp_tile(92,814,86,86,236,187,(cp_f-.5)*4.65);
+cp_f=cp_control(4,0,0.1,4,0.001,0.4,89,325,37);
+cp_tile(182,814,86,86,89,325,(cp_f-.5)*4.65);
+cp_f=cp_control(5,1,0,1,1,0,234,308,18);
+cp_tile(272+floor(cp_f*1+.5)*40,814,36,36,234,308,0);
+cp_f=cp_control(6,0,-30,10,0.1,-20,87,529,36);
+cp_tile(352,814,84,84,87,529,(cp_f-.5)*4.65);
+cp_f=cp_control(7,0,0,40,0.1,0,231,529,36);
+cp_tile(2,904,84,84,231,529,(cp_f-.5)*4.65);
+cp_f=cp_control(8,0,0.1,4,0.001,0.4,88,681,35);
+cp_tile(90,904,82,82,88,681,(cp_f-.5)*4.65);
+cp_f=cp_control(9,1,0,1,1,0,207,685,29.5);
+cp_tile(176+floor(cp_f*1+.5)*63,904,59,36,207,685,0);
+cp_f=cp_control(10,1,0,1,1,0,282,685,18);
+cp_tile(302+floor(cp_f*1+.5)*40,904,36,36,282,685,0);
+cp_bar(308,147,12,15,1,slider11);
+cp_bar(311,474,11,14,1,slider12);
+cp_hover && !ce_edit ? cp_pin=cp_hover; cp_read=cp_active?cp_active:cp_pin; gfx_setfont(1,"Arial",14);gfx_set(.89,.9,.9,1);gfx_x=10;gfx_y=gfx_h-20;
+!cp_read ? gfx_drawstr("Shift: Fine    /    Double-Click Knob Or Fader To Reset, Value To Edit");
+cp_read==2 ? (
+gfx_printf("Ratio (fully clockwise = limit)    %.2f",slider2);
+ce_field(2,2,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,1,20.1,0.01,1,0);
+);
+cp_read==3 ? (
+gfx_printf("Compressor threshold    %.2f",slider3);
+ce_field(3,3,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-20,10,0.1,1,0);
+);
+cp_read==4 ? (
+gfx_printf("Compressor release (s)    %.2f",slider4);
+ce_field(4,4,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0.1,4,0.001,1,0);
+);
+cp_read==5 ? (
+gfx_drawstr("Compressor attack    ");
+slider5==0.0 ? gfx_drawstr("Normal");
+slider5==1.0 ? gfx_drawstr("Fast");
+ce_found=0;
+ce_option(5,0.0,"Normal");
+ce_option(5,1.0,"Fast");
+ce_field(5,5,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+cp_read==6 ? (
+gfx_printf("Gate threshold    %.2f",slider6);
+ce_field(6,6,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-30,10,0.1,1,0);
+);
+cp_read==7 ? (
+gfx_printf("Gate range    %.2f",slider7);
+ce_field(7,7,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,40,0.1,1,0);
+);
+cp_read==8 ? (
+gfx_printf("Gate release (s)    %.2f",slider8);
+ce_field(8,8,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0.1,4,0.001,1,0);
+);
+cp_read==9 ? (
+gfx_drawstr("Gate mode    ");
+slider9==0.0 ? gfx_drawstr("Gate");
+slider9==1.0 ? gfx_drawstr("Expand");
+ce_found=0;
+ce_option(9,0.0,"Gate");
+ce_option(9,1.0,"Expand");
+ce_field(9,9,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+cp_read==10 ? (
+gfx_drawstr("Gate attack    ");
+slider10==0.0 ? gfx_drawstr("Normal");
+slider10==1.0 ? gfx_drawstr("Fast");
+ce_found=0;
+ce_option(10,0.0,"Normal");
+ce_option(10,1.0,"Fast");
+ce_field(10,10,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+ce_end();
+) : (gfx_set(1,.7,.4,1);gfx_x=10;gfx_y=10;gfx_drawstr("Panel Missing - Reinstall Console");
+!cp_fallback ? slider_show(slider2,1);
+!cp_fallback ? slider_show(slider3,1);
+!cp_fallback ? slider_show(slider4,1);
+!cp_fallback ? slider_show(slider5,1);
+!cp_fallback ? slider_show(slider6,1);
+!cp_fallback ? slider_show(slider7,1);
+!cp_fallback ? slider_show(slider8,1);
+!cp_fallback ? slider_show(slider9,1);
+!cp_fallback ? slider_show(slider10,1);
+cp_fallback=1;);
+);

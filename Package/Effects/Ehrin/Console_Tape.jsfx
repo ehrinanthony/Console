@@ -1,0 +1,746 @@
+desc:Console - Tape Machine
+tags:tape saturation
+options:maxmem=65536
+options:gmem=EhrinConsoleTapeFlux1
+slider1:0<0,21,1{A800 15 IPS,A820 30 IPS,ATR-102 30 IPS,J37 15 IPS,MM-1200 15 IPS,B77 15 IPS,388 7.5 IPS 8 Trk,Dragon 1.875 IPS ZX Metal,B215 1.875 IPS,244 3.75 IPS,424 MkIII 3.75 IPS,WM-D6C 1.875 IPS,MM-1200 30 IPS,388 7.5 IPS dbx,424 MkIII 1.875 IPS,Dragon 1.875 IPS EX-II,Dragon 1.875 IPS SX,B77 7.5 IPS,The Mic Normal,The Mic Chrome,The Mic Concert Master,The Mic Concert Copy}>Machine
+slider2:0<-12,12,.01>Input (dB)
+slider3:0<-12,12,.01>Output (dB)
+slider4:100<0,100,.1>Mix (%)
+slider5:0<-10,10,.01>Bias (dB)
+slider6:0<-6,6,.01>Low Trim (dB)
+slider7:0<-6,6,.01>High Trim (dB)
+slider8:.022<0,.35,.001>Wow (%)
+slider9:.011<0,.25,.001>Flutter (%)
+slider10:0<0,1,1{Off,On}>Noise
+slider11:0<0,1,1{Off,On}>Adjacent Track Crosstalk
+slider12:0<0,1,1{Studio,Physical}>Mode
+slider13:0<0,4,1{Auto,Off,dbx,B,C}>Noise Reduction
+slider14:0<0,3,.01>Wear
+slider15:35<0,100,.1>Reel Position (%)
+slider16:2<0,2,1{Input,Sync,Repro}>Monitor
+slider17:0<0,1,1{Off,On}>Auto Gain
+slider18:0<0,8,1>Shared Machine
+slider19:1<1,24,1>Tape Track
+slider20:0<0,1,1{Mono,Stereo}>Assignment
+slider21:1<0,1,1{Off,On}>Link Trims
+slider22:0<-9,9,.1>Reference Trim (dB)
+slider23:100<0,250,.1>Memory (%)
+slider24:1<1,65535,1>-Transport Seed
+slider25:-90<-90,36,.01>-VU
+slider26:0<0,16777215,1>-Shared Reel ID
+slider27:0<0,4095,1>-Master Bank Offset
+slider28:0<0,255,1>-dbx Track Mask
+slider29:0<0,340,1>-Overflow Ring Start
+slider30:0<0,2,1{Profile,Line,Mic}>The Mic - Source
+slider31:0<0,2,1{Profile,Off,On}>The Mic - Peak Limiter
+slider32:0<0,2,1{Profile,Off,On}>The Mic - Dolby B Encode
+slider33:0<0,2,1{Profile,Off,On}>The Mic - Dolby B Decode
+slider34:100<0,100,.1>The Mic - Battery (%)
+slider35:0<0,100,.1>The Mic - Blend Mic (%)
+slider36:-1<-3600,1000000,.000001>-VU Position
+slider37:-1<-3600,1000000,.000001>-VU History Position
+slider38:-90<-90,36,.01>-VU History
+slider39:0<0,1,1{Full,Economy}>A800 Studio Processing
+slider40:0<0,1,1{Shared Reel,Stereo Only}>-Bleed Routing
+in_pin:Left
+in_pin:Right
+in_pin:Blend Mic (Channel 3)
+out_pin:Left
+out_pin:Right
+
+@init
+// Preserve digital silence instead of adding JSFX anti-denormal noise.
+ext_nodenorm=1;
+engaged=0;
+function dbgain(x) ( exp(.11512925465*x); );
+function section(i,f,q,g,kind) local(c,w,cs,a,n,u) (
+ c=i*5;w=2*$pi*min(f,srate*.46)/srate;
+ cs=cos(w);a=sin(w)/(2*q);u=exp(g*.0575646273);
+ kind==0 ? (
+  n=1/(1+a/u);c[0]=(1+a*u)*n;c[1]=-2*cs*n;c[2]=(1-a*u)*n;
+  c[3]=c[1];c[4]=(1-a/u)*n;
+ ) : (
+  n=1/(1+a);c[0]=(1-kind*cs)*.5*n;c[1]=2*kind*c[0];c[2]=c[0];
+  c[3]=-2*cs*n;c[4]=(1-a)*n;
+ );
+);
+// Keep all eight stages and their histories across model changes.
+// Copy coefficients once on slider updates instead of indexing RAM per sample.
+function coefficients(i) instance(b0,b1,b2,a1,a2) (
+ b0=i[0];b1=i[1];b2=i[2];a1=i[3];a2=i[4];
+);
+// Direct per-channel state avoids passing 80 coefficient arguments
+// per stereo frame. Keep the original multiply/add order.
+function eq(x) local(y,core) (
+ y=x*c0.b0+this.stage0.z1;
+ this.stage0.z1=c0.b1*x-c0.a1*y+this.stage0.z2;
+ this.stage0.z2=c0.b2*x-c0.a2*y;x=y;
+ y=x*c1.b0+this.stage1.z1;
+ this.stage1.z1=c1.b1*x-c1.a1*y+this.stage1.z2;
+ this.stage1.z2=c1.b2*x-c1.a2*y;x=y;
+ // Retain the two bandwidth filters and main LF contour.
+ // Fade the small correction bands in and out on quality changes.
+ core=x;
+ eco<1 ? (
+ y=x*c2.b0+this.stage2.z1;
+ this.stage2.z1=c2.b1*x-c2.a1*y+this.stage2.z2;
+ this.stage2.z2=c2.b2*x-c2.a2*y;x=y;
+ eco>0 ? x+=eco*(core-x);
+ );
+ y=x*c3.b0+this.stage3.z1;
+ this.stage3.z1=c3.b1*x-c3.a1*y+this.stage3.z2;
+ this.stage3.z2=c3.b2*x-c3.a2*y;x=y;
+ core=x;
+ eco<1 ? (
+ y=x*c4.b0+this.stage4.z1;
+ this.stage4.z1=c4.b1*x-c4.a1*y+this.stage4.z2;
+ this.stage4.z2=c4.b2*x-c4.a2*y;x=y;
+ y=x*c5.b0+this.stage5.z1;
+ this.stage5.z1=c5.b1*x-c5.a1*y+this.stage5.z2;
+ this.stage5.z2=c5.b2*x-c5.a2*y;x=y;
+ y=x*c6.b0+this.stage6.z1;
+ this.stage6.z1=c6.b1*x-c6.a1*y+this.stage6.z2;
+ this.stage6.z2=c6.b2*x-c6.a2*y;x=y;
+ y=x*c7.b0+this.stage7.z1;
+ this.stage7.z1=c7.b1*x-c7.a1*y+this.stage7.z2;
+ this.stage7.z2=c7.b2*x-c7.a2*y;x=y;
+ eco>0 ? x+=eco*(core-x);
+ );
+ x;
+);
+function ampstage(x,ceiling) local(q) (
+ q=x/ceiling;q*=q;q*=q;
+ x/sqrt(sqrt(1+q));
+);
+function head(x) instance(d1,d2,d3,d4) local(y,h,soft) (
+ eco>0 ? (h=x*knee;soft=x/sqrt(1+h*h)-x;);
+ eco>=1 ? soft : (
+ y=ampstage(x,recclip);
+ power==2 ? (h=y*knee;y=y/sqrt(1+h*h);)
+          : y=y/(1+abs(y*knee)^power)^(1/power);
+ y+=even*knee*y*y;
+ memory>0 ? (
+  h=y*knee;
+  d1=max(h-r1,min(h+r1,d1));d2=max(h-r2,min(h+r2,d2));
+  d3=max(h-r3,min(h+r3,d3));d4=max(h-r4,min(h+r4,d4));
+  y+=memory*(.35*d1+.32*d2+.22*d3+.11*d4-h)/knee;
+ );
+ y=ampstage(y,repclip)-x;
+ eco>0 ? y+eco*(soft-y) : y;
+ );
+);
+// Half-band interpolation and decimation on the nonlinear residual only.
+function printTape(x) instance(a,b,c,d,e,f,g,h,i,j,l,m,n,o,p,aa,ab,ac) local(mid,odd,delta,y) (
+ mid=.6013*(c+d)-.12536*(b+e)+.02541*(a+f)-.00135*(x+g);
+ odd=this.head(mid);
+ delta=this.head(c);
+ y=g+.5*ac+.30065*(l+m)-.06268*(j+n)+.012705*(i+o)-.000675*(odd+p);
+ p=o;o=n;n=m;m=l;l=j;j=i;i=odd;
+ ac=ab;ab=aa;aa=h;h=delta;
+ g=f;f=e;e=d;d=c;c=b;b=a;a=x;
+ y;
+);
+function band(x,decode,corner,threshold) instance(env,low) local(r,a,g,s,u,q) (
+ r=env/threshold;a=exp(-min(2.64,corner*(1+r)));g=a*2.16227766/(1+r*r);
+ s=decode?(x+g*low)/(1+g):x;
+ u=a*(s-low);low=s-u;q=abs(u)>env?fast:slow;env=q*env+(1-q)*abs(u);
+ decode?s:s+g*u/a;
+);
+function codec(x,decode) instance(energy,bt,lp,pre) local(v,y,z,q) (
+ nr==2 ? (
+  !decode ? (pre+=shelf*(x-pre);x+=x-pre;);
+  v=max(.034,min(8,sqrt(2*energy)));
+  y=decode?x*v:x/v;z=decode?x:y;
+  bt+=bottom*(z-bt);lp+=top*(z-bt-lp);
+  q=lp*lp>energy?attack:release;energy=q*energy+(1-q)*lp*lp;
+  decode ? (pre=(2*(1-shelf)*pre+shelf*y)/(2-shelf);y=(y+pre)*.5;);
+  y;
+ ) : nr==3 ? this.first.band(x,decode,bcorner,.042)
+ : nr==4 ? (
+  decode ? this.first.band(this.second.band(x,1,ccorner,.013),1,ccorner,.075)
+         : this.second.band(this.first.band(x,0,ccorner,.075),0,ccorner,.013);
+ ) : x;
+);
+// Bounded analog shelf H(s)=(1+s*T)/(1+s*T/G), bilinear transform.
+// Encode and inverse networks share coefficients but have separate capacitor states.
+function rc(x,a,b) instance(x1,y1) local(y) (
+ y=((1+a)*x+(1-a)*x1-(1-b)*y1)/(1+b);
+ x1=x;y1=y;y;
+);
+// 550 service manual figs 9, 10.1. Normalize mic/line to the same
+// working level. Approximate the AC coupled transistor pair and headroom.
+function micamp(x) instance(dc,hfmic) local(y) (
+ dc+=micpole*(x-dc);
+ hfmic+=micband*(x-dc-hfmic);
+ y=ampstage(hfmic,micrail);
+ y+.002*y*y/(1+.1*y*y);
+);
+// Per-channel shunt limiter ahead of the encoder. Step 11: +4 dB
+// sine at 1 kHz loses 1 dB. Detector timing is an estimate.
+function peaklimit(x) instance(pk) local(a) (
+ a=abs(x);
+ pk=a>pk ? pk+limatk*(a-pk) : pk*limrel;
+ x/max(1,(pk/limref)^.8);
+);
+function record(x) instance(lo,hi,level) local(v,y,weight,shaped,u) (
+ v=x*drive;
+ portable ? (
+  micmode ? v=this.micamp(v);
+  v+=center;
+  limiting ? v=this.peaklimit(v);
+ );
+ v=this.enc.codec(v,0);
+ u=(lfaPlus*v+lfaMinus*this.recLF.x1-lfbMinus*this.recLF.y1)/lfbPlus;
+ this.recLF.x1=v;this.recLF.y1=u;v=u;
+ u=(hfaPlus*v+hfaMinus*this.recHF.x1-hfbMinus*this.recHF.y1)/hfbPlus;
+ this.recHF.x1=v;this.recHF.y1=u;v=u;
+ y=this.printTape(v);
+ u=(hfbPlus*y+hfbMinus*this.repHF.x1-hfaMinus*this.repHF.y1)/hfaPlus;
+ this.repHF.x1=y;this.repHF.y1=u;y=u;
+ u=(lfbPlus*y+lfbMinus*this.repLF.x1-lfaMinus*this.repLF.y1)/lfaPlus;
+ this.repLF.x1=y;this.repLF.y1=u;y=u;
+ y=this.eq(y);
+ // Level-dependent record/replay envelope fitted to Audio tables and B77 HS review.
+ id==8 || id==5 ? (
+  level+=avgpower*(2*(x*drive)^2-level);
+  weight=min(1,max(0,(sqrt(max(0,level))-.1)*hotspan));
+  shaped=this.hotHF.rc(y,0,hfhot);
+  id==8 ? shaped=this.hotLF.rc(shaped,0.0001,lfhot)*(-1)+shaped;
+  y+=weight*(shaped-y);
+ );
+ lo+=lf*(y-lo);hi+=hf*(y-hi);
+ y+lo*lowgain+(y-hi)*highgain;
+);
+// Model LF field spread and HF coupling of adjacent head elements.
+// The filtered feed is taken before any injection to prevent regeneration.
+function fringeSignal(x) instance(spread,feed) (
+ spread+=fringepole*(x-spread);feed+=feedpole*(x-feed);
+ (x+fringegain*spread+hfbleed*(x-feed))*normbleed;
+);
+function poleReal(p,w) local(a) (
+ a=1-p;p*(1-a*cos(w))/(1+a*a-2*a*cos(w));
+);
+function poleImag(p,w) local(a) (
+ a=1-p;-p*a*sin(w)/(1+a*a-2*a*cos(w));
+);
+// Shared ring indexed by group, physical track number, and absolute frame.
+// Each slot has its own source heartbeat and each sample carries a project /
+// configuration key and timeline stamp. Reject stale or mismatched frames.
+function publish(base,x) local(a) (
+ a=base+16+(frame&8191)*3;
+ gmem[a]=0;
+ gmem[a+1]=frame;gmem[a+2]=x;
+ gmem[a]=identity;
+);
+function alive(base) instance(prev,miss) local(now) (
+ now=gmem[base];
+ miss=prev==now ? miss+samplesblock : 0;
+ prev=now;
+ miss<=max(1,shift) && gmem[base+1]==identity;
+);
+function receive(base) local(a,t,y) (
+ t=frame-shift;a=base+16+(t&8191)*3;
+ gmem[a]==identity && gmem[a+1]==t ? (
+  y=gmem[a+2];gmem[a]==identity && gmem[a+1]==t ? y : 0;
+ ) : 0;
+);
+function tickslot(base) (
+ gmem[base+1]=identity;
+ gmem[base]+=1;
+);
+
+// PDC and shared reel alignment are always integer sample counts.
+function aligned(x,buf,lag) (
+ buf[ptr]=x;buf[(ptr-lag)&8191];
+);
+function delayRead(x,buf,lag) local(u,f,a,b,c,d) (
+ buf[ptr]=x;u=floor(lag);f=lag-u;
+ b=buf[(ptr-u)&8191];c=buf[(ptr-u-1)&8191];
+ a=buf[(ptr-u+1)&8191];d=buf[(ptr-u-2)&8191];
+ b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
+);
+function noise() (rng=(rng*16807)%2147483647; (rng/1073741824-1)*hiss;);
+// Until the first stereo difference, identical record paths need only
+// one evaluation. Copy just the record state once when they separate.
+// Delay lines, bleed filters and playback electronics always stay stereo.
+function splitRecord() (
+ right.lo=left.lo;
+ right.hi=left.hi;
+ right.level=left.level;
+ right.a=left.a;
+ right.b=left.b;
+ right.c=left.c;
+ right.d=left.d;
+ right.e=left.e;
+ right.f=left.f;
+ right.g=left.g;
+ right.h=left.h;
+ right.i=left.i;
+ right.j=left.j;
+ right.l=left.l;
+ right.m=left.m;
+ right.n=left.n;
+ right.o=left.o;
+ right.p=left.p;
+ right.aa=left.aa;
+ right.ab=left.ab;
+ right.ac=left.ac;
+ right.d1=left.d1;
+ right.d2=left.d2;
+ right.d3=left.d3;
+ right.d4=left.d4;
+ right.recLF.x1=left.recLF.x1;
+ right.recLF.y1=left.recLF.y1;
+ right.recHF.x1=left.recHF.x1;
+ right.recHF.y1=left.recHF.y1;
+ right.repHF.x1=left.repHF.x1;
+ right.repHF.y1=left.repHF.y1;
+ right.repLF.x1=left.repLF.x1;
+ right.repLF.y1=left.repLF.y1;
+ right.stage0.z1=left.stage0.z1;
+ right.stage0.z2=left.stage0.z2;
+ right.stage1.z1=left.stage1.z1;
+ right.stage1.z2=left.stage1.z2;
+ right.stage2.z1=left.stage2.z1;
+ right.stage2.z2=left.stage2.z2;
+ right.stage3.z1=left.stage3.z1;
+ right.stage3.z2=left.stage3.z2;
+ right.stage4.z1=left.stage4.z1;
+ right.stage4.z2=left.stage4.z2;
+ right.stage5.z1=left.stage5.z1;
+ right.stage5.z2=left.stage5.z2;
+ right.stage6.z1=left.stage6.z1;
+ right.stage6.z2=left.stage6.z2;
+ right.stage7.z1=left.stage7.z1;
+ right.stage7.z2=left.stage7.z2;
+ right.hotHF.x1=left.hotHF.x1;
+ right.hotHF.y1=left.hotHF.y1;
+ right.hotLF.x1=left.hotLF.x1;
+ right.hotLF.y1=left.hotLF.y1;
+ independent=1;
+);
+cfg=-1;ptr=0;counter=0;
+lf=1-exp(-2*$pi*160/srate);hf=1-exp(-2*$pi*5500/srate);
+fast=exp(-1/(.0015*srate));slow=exp(-1/(.065*srate));
+attack=exp(-1/(.004*srate));release=exp(-1/(.075*srate));
+shelf=1-exp(-2*$pi*2200/srate);bcorner=2*$pi*1250/srate;ccorner=2*$pi*370/srate;
+ballistic=1-exp(-1/(.13*srate));smooth=1-exp(-1/(.008*srate));pdc_bot_ch=0;pdc_top_ch=2;
+// Private meter history above the audio delay lines (end at 50176).
+vuHead=0;vuCount=0;
+@slider
+id=floor(slider1+.5);
+portable=id>=18;
+concert=id>=20;
+micmode=slider30==0?concert:slider30==2;
+limiting=slider31==2;
+encodeB=slider32==0?concert:slider32==2;
+decodeB=slider33==0?id==20:slider33==2;
+flatbat=portable && slider12>.5 ? (1-slider34*.01)^3 : 0;
+micrail=dbgain(17-4*flatbat);
+micpole=1-exp(-2*$pi*12/srate);micband=1-exp(-2*$pi*34000/srate);
+limatk=1-exp(-1/(.0001*srate));limrel=exp(-1/(.33*srate));limref=dbgain(2.75);
+
+cfg!=id ? (
+ cfg=id;
+ id==0 ? (
+  k0=0.186094812;p0=2;even=0;tilt=0.219512195;amount=0.007;width=1;tapevel=381;capstan=6;roller=16;core=57;outer=132;thickness=0.05;sep=46;snr=66;native=0;dbx_ok=0;dolby_ok=0;hfus=50;lfus=3180;shelfdB=3.2;recdB=24;repdB=23;fringe=160;fringegain=1.6;hfbleed=0.36;sepHz=1000;slots=24;
+  section(0,21.524125,.70710678,0,-1);section(1,25051.538665,.88,0,1);
+  section(2,39.285059,2.060381,0.1449220,0);
+  section(3,50.717869,1.680721,0.3375800,0);
+  section(4,66.532911,1.255385,0.4586710,0);
+  section(5,129.621783,1.168931,-0.0686600,0);
+  section(6,207.623475,0.885205,-0.0116370,0);
+  section(7,12623.575798,1.841171,-0.0000040,0);
+ );
+ id==1 ? (
+  k0=0.128126854;p0=2;even=0;tilt=0.219512195;amount=0.005;width=0.94;tapevel=762;capstan=6;roller=15;core=57;outer=132;thickness=0.05;sep=60;snr=70;native=0;dbx_ok=0;dolby_ok=0;hfus=17.5;lfus=0;shelfdB=2.8;recdB=26;repdB=25;fringe=110;fringegain=1.1;hfbleed=0.23;sepHz=1000;slots=2;
+  section(0,33.587642,.70710678,0,-1);section(1,40000.0,.88,0,1);
+  section(2,21.893717,6.0,0.4933400,0);
+  section(3,41.606854,0.654673,3.5855630,0);
+  section(4,76.797972,1.22323,-2.4463050,0);
+  section(5,131.261697,1.82648,0.4578880,0);
+  section(6,333.95258,1.602783,-0.1899010,0);
+  section(7,9063.351451,2.683772,-0.2036680,0);
+ );
+ id==2 ? (
+  k0=0.174041684;p0=2;even=0;tilt=0.219512195;amount=0.007;width=0.93;tapevel=762;capstan=8;roller=0;core=57;outer=132;thickness=0.05;sep=60;snr=67;native=0;dbx_ok=0;dolby_ok=0;hfus=17.5;lfus=0;shelfdB=2.6;recdB=28;repdB=27;fringe=105;fringegain=0.91;hfbleed=0.21;sepHz=1000;slots=2;
+  section(0,23.79179,.70710678,0,-1);section(1,40000.0,.88,0,1);
+  section(2,31.897253,1.034909,0.7768310,0);
+  section(3,51.6001,1.745178,-0.8738000,0);
+  section(4,80.828061,2.388567,0.5979840,0);
+  section(5,182.084781,1.538956,-0.1901900,0);
+  section(6,270.66213,1.966732,-0.3261900,0);
+  section(7,4594.846751,1.669113,-0.1759010,0);
+ );
+ id==3 ? (
+  k0=0.406480472;p0=2;even=0.0037;tilt=0.219512195;amount=0.019;width=1.25;tapevel=381;capstan=5;roller=14;core=57;outer=132;thickness=0.05;sep=45;snr=50;native=0;dbx_ok=0;dolby_ok=0;hfus=35;lfus=0;shelfdB=3.3;recdB=18;repdB=19;fringe=185;fringegain=1.8;hfbleed=0.5;sepHz=1000;slots=4;
+  section(0,26.497738,.70710678,0,-1);section(1,18005.473286,.88,0,1);
+  section(2,62.341212,2.725457,-0.5653980,0);
+  section(3,40.055149,1.654178,-0.8390450,0);
+  section(4,645.471286,2.971673,-0.1311870,0);
+  section(5,39.743962,2.599665,1.3004810,0);
+  section(6,483.913573,2.81213,-0.2635380,0);
+  section(7,16686.640339,2.163283,2.0027310,0);
+ );
+ id==4 ? (
+  k0=0.197947867;p0=2;even=0;tilt=0.219512195;amount=0.009;width=1.02;tapevel=381;capstan=6;roller=16;core=57;outer=132;thickness=0.05;sep=50;snr=58;native=0;dbx_ok=0;dolby_ok=0;hfus=50;lfus=3180;shelfdB=3.2;recdB=28;repdB=27;fringe=165;fringegain=1.5;hfbleed=0.42;sepHz=500;slots=16;
+  section(0,9.256524,.70710678,0,-1);section(1,16985.554443,.88,0,1);
+  section(2,30.047726,2.3488,2.8568290,0);
+  section(3,39.551813,3.722034,2.2258310,0);
+  section(4,1446.37879,0.633534,-4.4616940,0);
+  section(5,1061.347534,0.45,8.9999150,0);
+  section(6,794.204516,0.586705,-5.2014230,0);
+  section(7,7775.037745,5.009939,0.1773540,0);
+ );
+ id==5 ? (
+  k0=0.138277249;p0=2.53920199;even=0;tilt=0;amount=0.002;width=1;tapevel=381;capstan=4.5;roller=13;core=57;outer=132;thickness=0.05;sep=50;snr=58.5;native=0;dbx_ok=0;dolby_ok=0;hfus=35;lfus=0;shelfdB=3;recdB=21;repdB=20;fringe=135;fringegain=1.38;hfbleed=0.32;sepHz=1000;slots=2;
+  section(0,18.185004,.70710678,0,-1);section(1,27923.417438,.88,0,1);
+  section(2,31.543455,1.658465,0.0000000,0);
+  section(3,55.14365,1.913932,-0.0000000,0);
+  section(4,81.310593,2.074174,-0.0000000,0);
+  section(5,136.338919,2.050113,0.0000000,0);
+  section(6,264.399332,1.87121,-0.0000000,0);
+  section(7,13685.851478,1.63971,0.0000000,0);
+ );
+ id==6 ? (
+  k0=0.32835848;p0=2;even=0;tilt=0.666666667;amount=0.01;width=1.12;tapevel=190.5;capstan=3;roller=10;core=30;outer=87;thickness=0.035;sep=55;snr=56;native=0;dbx_ok=1;dolby_ok=0;hfus=50;lfus=3180;shelfdB=6.1;recdB=21;repdB=19;fringe=150;fringegain=1.88;hfbleed=0.55;sepHz=1000;slots=8;
+  section(0,23.679322,.70710678,0,-1);section(1,18796.76212,.88,0,1);
+  section(2,39.305206,2.009714,0.1420110,0);
+  section(3,50.727561,1.64584,0.3364980,0);
+  section(4,66.463689,1.24076,0.4566430,0);
+  section(5,128.580654,1.153587,-0.0701970,0);
+  section(6,203.174302,0.871502,-0.0120830,0);
+  section(7,11169.240957,1.099205,-0.0000070,0);
+ );
+ id==7 ? (
+  k0=0.234779928;p0=2.21716023;even=0;tilt=0.666666667;amount=0.006;width=0.86;tapevel=47.625;capstan=1.25;roller=6;core=11;outer=24;thickness=0.016;sep=40;snr=47.2;native=0;dbx_ok=0;dolby_ok=1;hfus=70;lfus=3180;shelfdB=5;recdB=19;repdB=18;fringe=76;fringegain=1.5;hfbleed=0.41;sepHz=1000;slots=2;
+  section(0,12.677645,.70710678,0,-1);section(1,29813.774391,.88,0,1);
+  section(2,32.889207,1.816175,0.0000000,0);
+  section(3,57.053743,2.099855,0.0000000,0);
+  section(4,85.080914,2.071152,0.0000000,0);
+  section(5,137.325928,2.063411,-0.0000000,0);
+  section(6,292.954345,1.914155,-0.0000000,0);
+  section(7,13792.820056,1.552851,0.0000000,0);
+ );
+ id==8 ? (
+  k0=0.264940061;p0=1.84641993;even=0;tilt=0;amount=0.01;width=0.97;tapevel=47.625;capstan=1.25;roller=6;core=11;outer=24;thickness=0.016;sep=59;snr=52;native=4;dbx_ok=0;dolby_ok=1;hfus=70;lfus=3180;shelfdB=4.8;recdB=19;repdB=18;fringe=76;fringegain=1.4;hfbleed=0.37;sepHz=1000;slots=2;
+  section(0,8.4,.70710678,0,-1);section(1,25500,.88,0,1);
+  section(2,100,0.7071,0.0000000,0);
+  section(3,100,0.7071,0.0000000,0);
+  section(4,100,0.7071,0.0000000,0);
+  section(5,100,0.7071,0.0000000,0);
+  section(6,100,0.7071,0.0000000,0);
+  section(7,100,0.7071,0.0000000,0);
+ );
+ id==9 ? (
+  k0=0.368504489;p0=2;even=0;tilt=0.666666667;amount=0.01;width=1.16;tapevel=95.25;capstan=1.25;roller=6;core=11;outer=24;thickness=0.016;sep=45;snr=54;native=2;dbx_ok=1;dolby_ok=0;hfus=70;lfus=3180;shelfdB=6.4;recdB=16;repdB=16;fringe=122;fringegain=2;hfbleed=0.72;sepHz=1000;slots=4;
+  section(0,31.490101,.70710678,0,-1);section(1,16447.177135,.88,0,1);
+  section(2,47.346805,2.704881,0.1076600,0);
+  section(3,59.14547,2.346618,0.2446470,0);
+  section(4,73.985308,1.930415,0.3540860,0);
+  section(5,94.972192,1.392675,0.3791180,0);
+  section(6,179.225085,0.944125,-0.0623820,0);
+  section(7,11876.544899,0.68774,-0.0000160,0);
+ );
+ id==10 ? (
+  k0=0.328358423;p0=2;even=0;tilt=0.666666667;amount=0.01;width=1.11;tapevel=95.25;capstan=1.25;roller=6;core=11;outer=24;thickness=0.016;sep=55;snr=55;native=0;dbx_ok=1;dolby_ok=0;hfus=70;lfus=3180;shelfdB=6.1;recdB=18;repdB=17;fringe=122;fringegain=2;hfbleed=0.69;sepHz=1000;slots=4;
+  section(0,31.490101,.70710678,0,-1);section(1,18796.792618,.88,0,1);
+  section(2,47.346329,2.705054,0.1076400,0);
+  section(3,59.145476,2.346358,0.2446860,0);
+  section(4,73.985745,1.930468,0.3540570,0);
+  section(5,94.972085,1.392685,0.3791200,0);
+  section(6,179.227092,0.944152,-0.0623810,0);
+  section(7,11409.991633,0.452923,-0.0000220,0);
+ );
+ id==11 ? (
+  k0=0.308770641;p0=2;even=0;tilt=0.666666667;amount=0.01;width=0.91;tapevel=47.625;capstan=1;roller=5;core=11;outer=24;thickness=0.016;sep=36;snr=58;native=0;dbx_ok=0;dolby_ok=1;hfus=70;lfus=3180;shelfdB=5.8;recdB=14;repdB=14;fringe=90;fringegain=1.8;hfbleed=0.57;sepHz=1000;slots=2;
+  section(0,27.007141,.70710678,0,-1);section(1,19490.015427,.88,0,1);
+  section(2,32.684343,1.822764,-0.0000000,0);
+  section(3,56.964456,2.503956,0.0000000,0);
+  section(4,83.729549,2.056568,-0.0000000,0);
+  section(5,140.205827,2.065636,-0.0000000,0);
+  section(6,260.95707,2.06114,0.0000000,0);
+  section(7,12475.479795,1.89572,0.0000000,0);
+ );
+ id==12 ? (
+  k0=0.184915012;p0=2;even=0;tilt=0.219512195;amount=0.009;width=1.02;tapevel=762;capstan=6;roller=16;core=57;outer=132;thickness=0.05;sep=50;snr=58;native=0;dbx_ok=0;dolby_ok=0;hfus=17.5;lfus=0;shelfdB=3.2;recdB=28;repdB=27;fringe=300;fringegain=1.5;hfbleed=0.42;sepHz=500;slots=16;
+  section(0,43.577222,.70710678,0,-1);section(1,27026.177661,.88,0,1);
+  section(2,68.688021,1.649977,1.0633660,0);
+  section(3,134.727849,1.543648,-4.4424940,0);
+  section(4,114.497788,0.477997,1.8475170,0);
+  section(5,264.581271,2.607808,-1.1005020,0);
+  section(6,1463.827938,0.45,0.3707340,0);
+  section(7,7321.531644,1.77356,0.2513580,0);
+ );
+ id==13 ? (
+  k0=0.32835848;p0=2;even=0;tilt=0.666666667;amount=0.01;width=1.12;tapevel=190.5;capstan=3;roller=10;core=30;outer=87;thickness=0.035;sep=55;snr=56;native=2;dbx_ok=1;dolby_ok=0;hfus=50;lfus=3180;shelfdB=6.1;recdB=21;repdB=19;fringe=150;fringegain=1.88;hfbleed=0.55;sepHz=1000;slots=8;
+  section(0,23.679322,.70710678,0,-1);section(1,18796.76212,.88,0,1);
+  section(2,39.305206,2.009714,0.1420110,0);
+  section(3,50.727561,1.64584,0.3364980,0);
+  section(4,66.463689,1.24076,0.4566430,0);
+  section(5,128.580654,1.153587,-0.0701970,0);
+  section(6,203.174302,0.871502,-0.0120830,0);
+  section(7,11169.240957,1.099205,-0.0000070,0);
+ );
+ id==14 ? (
+  k0=0.328380951;p0=2;even=0;tilt=0.666666667;amount=0.01;width=1.11;tapevel=47.625;capstan=1.25;roller=6;core=11;outer=24;thickness=0.016;sep=55;snr=54;native=0;dbx_ok=1;dolby_ok=0;hfus=70;lfus=3180;shelfdB=6.1;recdB=18;repdB=17;fringe=65;fringegain=2;hfbleed=0.69;sepHz=1000;slots=4;
+  section(0,31.490101,.70710678,0,-1);section(1,11747.986866,.88,0,1);
+  section(2,47.346475,2.704963,0.1076520,0);
+  section(3,59.145019,2.346614,0.2446440,0);
+  section(4,73.984781,1.930424,0.3540810,0);
+  section(5,94.971572,1.392666,0.3791290,0);
+  section(6,179.225104,0.94413,-0.0623830,0);
+  section(7,12510.105176,0.668159,-0.0000280,0);
+ );
+ id==15 ? (
+  k0=0.428534288;p0=3.46432464;even=0;tilt=0.666666667;amount=0.006;width=1.21;tapevel=47.625;capstan=1.25;roller=6;core=11;outer=24;thickness=0.016;sep=40;snr=44.9;native=0;dbx_ok=0;dolby_ok=1;hfus=120;lfus=3180;shelfdB=6;recdB=19;repdB=18;fringe=76;fringegain=1.5;hfbleed=0.41;sepHz=1000;slots=2;
+  section(0,15.706725,.70710678,0,-1);section(1,23495.944364,.88,0,1);
+  section(2,33.883309,2.070286,-0.0000000,0);
+  section(3,56.832415,2.077291,0.0000000,0);
+  section(4,85.453913,2.076989,0.0000000,0);
+  section(5,140.977953,2.074626,-0.0000000,0);
+  section(6,261.164424,2.069289,0.0000000,0);
+  section(7,12115.357021,1.951822,0.0000000,0);
+ );
+ id==16 ? (
+  k0=0.503870967;p0=3.08817533;even=0;tilt=0.666666667;amount=0.006;width=1.02;tapevel=47.625;capstan=1.25;roller=6;core=11;outer=24;thickness=0.016;sep=40;snr=48.2;native=0;dbx_ok=0;dolby_ok=1;hfus=70;lfus=3180;shelfdB=5;recdB=19;repdB=18;fringe=76;fringegain=1.5;hfbleed=0.41;sepHz=1000;slots=2;
+  section(0,15.706725,.70710678,0,-1);section(1,23495.944364,.88,0,1);
+  section(2,33.883309,2.070286,-0.0000000,0);
+  section(3,56.832415,2.077291,0.0000000,0);
+  section(4,85.453913,2.076989,0.0000000,0);
+  section(5,140.977953,2.074626,-0.0000000,0);
+  section(6,261.164424,2.069289,0.0000000,0);
+  section(7,12115.357021,1.951822,0.0000000,0);
+ );
+ id==17 ? (
+  k0=0.132295073;p0=2;even=0;tilt=0.666666667;amount=0.002;width=1;tapevel=190.5;capstan=4.5;roller=13;core=57;outer=132;thickness=0.05;sep=50;snr=59;native=0;dbx_ok=0;dolby_ok=0;hfus=70;lfus=0;shelfdB=4.4;recdB=21;repdB=20;fringe=80;fringegain=1.38;hfbleed=0.32;sepHz=1000;slots=2;
+  section(0,23.560087,.70710678,0,-1);section(1,21146.349927,.88,0,1);
+  section(2,34.499223,2.081308,-0.0000000,0);
+  section(3,57.607425,2.082226,-0.0000000,0);
+  section(4,86.105168,2.081535,0.0000000,0);
+  section(5,141.251963,2.077288,-0.0000000,0);
+  section(6,261.231798,2.0702,0.0000000,0);
+  section(7,12111.65178,1.940742,0.0000000,0);
+ );
+ portable ? (
+  // Hi-Fi Choice issue 1 pp.74-75, Maxell UD and chrome.
+  ferric=id==18;
+  k0=ferric?.455294:.414775;p0=ferric?2.83824:2.02879;even=.001;tilt=0;amount=.009;width=1;
+  tapevel=47.625;capstan=1.25;roller=6;core=11;outer=24;thickness=concert?.012:.016;
+  sep=36;snr=ferric?40.5:46.25;native=0;dbx_ok=0;dolby_ok=1;
+  hfus=ferric?120:70;lfus=3180;shelfdB=5;recdB=19;repdB=18;
+  fringe=85;fringegain=1.6;hfbleed=.48;sepHz=1000;slots=2;
+  section(0,40,.7071,0,-1);section(1,ferric?16500:15500,.8,0,1);
+  section(2,10000,1.35,ferric?-3.31:-2.08,0);
+  section(3,15000,2,1.2,0);
+  section(4,100,1,0,0);section(5,250,1,0,0);
+  section(6,500,1,0,0);section(7,1000,1,0,0);
+ );
+);
+c0.coefficients(0);
+c1.coefficients(5);
+c2.coefficients(10);
+c3.coefficients(15);
+c4.coefficients(20);
+c5.coefficients(25);
+c6.coefficients(30);
+c7.coefficients(35);
+// The response fit describes the full small-signal round trip.
+hfa=2*srate*hfus*.000001;hfb=hfa/dbgain(shelfdB);
+lfb=2*srate*lfus*.000001;lfa=lfb*.94;
+lfaPlus=1+lfa;lfaMinus=1-lfa;
+lfbPlus=1+lfb;lfbMinus=1-lfb;
+hfaPlus=1+hfa;hfaMinus=1-hfa;
+hfbPlus=1+hfb;hfbMinus=1-hfb;
+recclip=dbgain(recdB-4*flatbat);repclip=dbgain(repdB-3*flatbat);
+fringepole=1-exp(-2*$pi*fringe/srate);
+feedpole=1-exp(-2*$pi*6500/srate);
+wref=2*$pi*sepHz/srate;
+breal=1+fringegain*poleReal(fringepole,wref)+hfbleed*(1-poleReal(feedpole,wref));
+bimag=fringegain*poleImag(fringepole,wref)-hfbleed*poleImag(feedpole,wref);
+normbleed=1/sqrt(breal*breal+bimag*bimag);
+phys=slider12>.5;
+// Keep the seven-sample path, 2x head interpolation and shared reel in both modes.
+ecoTarget=slider39>=.5 && id==0 && !phys;
+ecoStep=1/(.03*srate);
+!ready || id!=0 || phys ? eco=ecoTarget;
+nr=slider13==0?native:slider13;
+id==9 ? nr=2; // 244 full-time dbx
+nr==1 || (nr==2 && !dbx_ok) || (nr>=3 && !dolby_ok) ? nr=0;
+nr==2 && (id==6 || id==13) ? (knee=.3508;power=2.31953;) : (knee=k0;power=p0;);
+id==8 ? (knee=nr==4?.301:.23;power=nr==4?1.86933:2;);
+id==9 ? knee=nr==2?.51:.406;
+postleak=nr==2 && (id==6 || id==13) ? .074 : 0;
+avgpower=1-exp(-1/(.035*srate));
+hotspan=id==5?.4146:1.111111;
+lfhot=1/tan($pi*(nr==4?22:23)/srate);
+hfhot=id==5?.54/tan($pi*min(.44,16000/srate)):
+      (nr==4 ? .47/tan($pi*min(.45,22700/srate)) : 1.016/tan($pi*min(.45,16000/srate)));
+bottom=1-exp(-2*$pi*(id==6||id==13?22:65)/srate);
+top=1-exp(-2*$pi*(id==6||id==13?18500:9500)/srate);
+r1=.025*width;r2=.075*width;r3=.18*width;r4=.35*width;
+memory=phys*amount*slider23*.01;
+td=dbgain(18+slider2+slider22+.24*slider5);
+to=dbgain(-18+(slider17?-slider2:slider3)-slider22-.24*slider5);
+tm=slider16==0?0:slider4*.01;
+tl=dbgain(slider6)-1;th=dbgain(slider7-.17*slider5-(slider16==1 && (id<=4 || id==12) ? 1.7 : 0))-1;
+tn=slider10*dbgain(-snr)*1.224745;tx=slider11*dbgain(-sep);
+pad=phys?floor(.005*srate):0;pair=slider20>=.5;
+slot=floor(slider19+.5);
+// Zero preserves the normal Auto/Off/On switch. A stereo assignment can
+// straddle the 388 bank boundary or end on a sync track.
+mask=(id==6 || id==13 || id==10 || id==14) ? floor(slider28+.5) : 0;
+nrL=mask ? ((mask & (1 << (slot-1))) ? 2 : 0) : nr;
+nrR=mask ? ((mask & (1 << (slot-1+pair))) ? 2 : 0) : nr;
+split388=mask && (id==6 || id==13);
+portable ? (
+ nrL=nrR=encodeB?3:0;
+ tn*=dbgain(2*flatbat);
+);
+postL=split388 ? (nrL==2 ? .074 : 0) : postleak;
+postR=split388 ? (nrR==2 ? .074 : 0) : postleak;
+monoEligible=id==0 && !nrL && !nrR;
+groupid=floor(slider18+.5);
+shared=!slider40 && groupid>0 && groupid<=8 && slider26>0 && slider11 && slot>=1 && slot+pair<=slots;
+identity=1+floor(slider26+.5)*64+id*2+phys;
+stride=24600;
+// First 192 rings belong to the original eight groups. Keep overflow
+// banks separate, including at the boundary of a two-track deck.
+bankoffset=floor(slider27+.5);
+ringstart=(groupid-1)*24+bankoffset;
+bankoffset>0 && groupid==1 ? ringstart=192+bankoffset-slots
+ : bankoffset+slots>24 ? ringstart=slider29>=192 ? floor(slider29+.5) : 340;
+shared=shared && ringstart>=0 && ringstart+slots<=340;
+slotbase=(ringstart+slot-1)*stride;
+!shared ? shift=0;
+pdc_delay=7+pad+shift;
+phase=slider18>0?slider18*1.37:slider24*.373;
+// Reel geometry and motor speeds stay fixed between control changes.
+coreSq=core*core;area=outer*outer-coreSq;initialFill=slider15*.01;
+startRad=sqrt(coreSq+initialFill*area);
+wc=tapevel/capstan;wp=tapevel/max(.1,roller);
+rng<=0?rng=slider24+1;
+!ready ? (drive=td;outgain=to;mix=tm;lowgain=tl;highgain=th;hiss=tn;leak=tx;ready=1;);
+// No interpolation is needed before any control has moved.
+smoothing=drive!==td || outgain!==to || mix!==tm || lowgain!==tl ||
+          highgain!==th || hiss!==tn || leak!==tx;
+@block
+smoothing && abs(td-drive)+abs(to-outgain)+abs(tm-mix)+abs(tl-lowgain)+abs(th-highgain)+abs(tn-hiss)+abs(tx-leak)<.000000000001 ? (
+ drive=td;outgain=to;mix=tm;lowgain=tl;highgain=th;hiss=tn;leak=tx;smoothing=0;
+);
+slider25=max(-90,min(36,21.0103+10*log10(max(.000000000001,vu))));
+// Publish project time with the measured output. A second, older sample
+// fills the UI history at transport start when FX have already run ahead.
+// Neither tap changes the audio path or the reported plug-in latency.
+slider36=play_position;
+play_state&1 ? (
+  vuLag=min(4095,floor(.2*srate/samplesblock+.5));
+  vuHead=(vuHead+1)&4095;
+  50176[vuHead]=play_position;
+  54272[vuHead]=slider25;
+  vuRead=(vuHead-min(vuLag,vuCount))&4095;
+  slider37=50176[vuRead];
+  slider38=54272[vuRead];
+  vuCount=min(4095,vuCount+1);
+) : (vuCount=0;slider37=play_position;slider38=slider25;);
+play_state&1 ? counter=play_position*srate;
+frame=floor(counter+.5);
+exchange=0;
+shared ? (
+ get_host_placement(chainpos,hostflags);
+ // One compensated device block keeps the result independent of track order.
+ samplesblock<=4096 ? shift=max(shift,samplesblock);
+ pdc_delay=7+pad+shift;
+ exchange=(hostflags&7)==0 && (play_state&1) && samplesblock<=4096;
+);
+exchange ? (
+ frame!=expected || priorID!=identity || oldbase!=slotbase ? (
+  primed=0;
+  lower.prev=slot>1 ? gmem[slotbase-stride] : 0;
+  upper.prev=slot+pair<slots ? gmem[slotbase+(pair+1)*stride] : 0;
+ );
+ priorID=identity;oldbase=slotbase;expected=frame+samplesblock;
+ tickslot(slotbase);pair ? tickslot(slotbase+stride);
+ leftslot=slotbase-stride;rightslot=slotbase+(1+pair)*stride;
+ fromleft=slot>1 && lower.alive(leftslot);
+ fromright=slot+pair<slots && upper.alive(rightslot);
+) : (primed=0;priorID=0;);
+@sample
+eco!==ecoTarget ? (
+ eco=ecoTarget ? min(1,eco+ecoStep) : max(0,eco-ecoStep);
+);
+smoothing ? (
+drive+=smooth*(td-drive);outgain+=smooth*(to-outgain);mix+=smooth*(tm-mix);
+lowgain+=smooth*(tl-lowgain);highgain+=smooth*(th-highgain);
+hiss+=smooth*(tn-hiss);leak+=smooth*(tx-leak);
+);
+// A fresh, unused strip has zero histories. Advance the two noise
+// draws and clocks even here, so later automation and entry are aligned.
+// Latch on the first nonzero sample, including the optional mic input.
+// Never gate tails, stored magnetic state, noise or shared reel traffic.
+!engaged && spl0===0 && spl1===0 && (!portable || spl2===0)
+         && hiss===0 && !shared ? (
+ noise();noise();
+ counter+=1;primed+=1;frame+=1;
+) : (
+engaged=1;
+lag=pad;
+phys ? (
+ time=counter/srate;
+ fill=min(1,initialFill+time*tapevel*thickness/($pi*area));
+ rad=sqrt(coreSq+fill*area);
+ wr=tapevel/rad;
+ drift=slider8*.01*(.68*sin(2*tapevel*time/(rad+startRad)+phase)/wr
+                     +.37*sin(4.7*time+phase*3)/4.7);
+ drift+=slider9*.01*(sin(time*wc+phase)/wc+.22*sin(time*wc*3+phase)/(wc*3)
+                    +(roller>0?.47*sin(time*wp+phase*2)/wp:0));
+ // Regulated motor: only a small slow wander near exhaustion.
+ flatbat>0 ? drift+=flatbat*.00045*sin(time*2.1+phase);
+ lag+=max(-pad+2,min(pad-2,drift*srate*(1+slider14)));
+);
+counter+=1;
+dl=aligned(spl0,1024,pdc_delay);dr=aligned(spl1,9216,pdc_delay);
+// Silent reel members still publish silence and receive their neighbors.
+recordStarted || spl0!==0 || spl1!==0 || portable ? (
+recordStarted=1;
+!independent && (!monoEligible || spl0!==spl1) ? splitRecord();
+portable ? center=blend.micamp(spl2*drive)*slider35*.01;
+nr=nrL;
+split388 ? (knee=nr==2?.3508:k0;power=nr==2?2.31953:p0;);
+yl=left.record(spl0);
+nr=nrR;
+split388 ? (knee=nr==2?.3508:k0;power=nr==2?2.31953:p0;);
+yr=independent ? right.record(spl1) : yl;
+) : (yl=yr=0;);
+phys ? (yl=delayRead(yl,17408,lag);yr=delayRead(yr,25600,lag););
+// Delay this strip's clean return by the same amount as its neighbors.
+shift>0 ? (
+ exchange ? (
+  pair ? (publish(slotbase,yl);publish(slotbase+stride,yr);)
+       : publish(slotbase,(yl+yr)*.5);
+ );
+ yl=aligned(yl,33792,shift);yr=aligned(yr,41984,shift);
+);
+groupid>0 ? (
+ outsideL=outsideR=0;
+ exchange && primed>=shift ? (
+  fromleft ? outsideL=receive(leftslot);
+  fromright ? outsideR=receive(rightslot);
+ );
+ pair ? (srcL=outsideL+yr;srcR=outsideR+yl;)
+      : (srcL=srcR=outsideL+outsideR;);
+) : (srcL=slider40 && !pair ? 0 : yr;srcR=slider40 && !pair ? 0 : yl;);
+primed+=1;frame+=1;
+bleedL=leak*left.fringeSignal(srcL);
+bleedR=leak*right.fringeSignal(srcR);
+nr=portable?(decodeB?3:0):nrL;
+wl=yl+bleedL+noise();nr ? wl=left.dec.codec(wl,1);
+wl=(wl+postL*bleedL)*outgain;
+nr=portable?(decodeB?3:0):nrR;
+wrout=yr+bleedR+noise();nr ? wrout=right.dec.codec(wrout,1);
+wrout=(wrout+postR*bleedR)*outgain;
+spl0=dl+mix*(wl-dl);spl1=dr+mix*(wrout-dr);
+vu+=(max(spl0*spl0,spl1*spl1)-vu)*ballistic;
+);
+ptr=(ptr+1)&8191;
+

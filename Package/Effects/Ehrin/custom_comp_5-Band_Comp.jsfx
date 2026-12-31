@@ -1,0 +1,199 @@
+desc:Console Dynamics - 5-Band Comp
+options:maxmem=65536
+slider1:120<20,20000,1>-Crossover 1 (Hz)
+slider2:545<20,20000,1>-Crossover 2 (Hz)
+slider3:4000<20,20000,1>-Crossover 3 (Hz)
+slider4:11000<20,20000,1>-Crossover 4 (Hz)
+slider5:0<-60,0,0.1>-Band 1 Threshold (dB)
+slider6:1<1,20,0.1>-Band 1 Ratio
+slider7:20<0.1,200,0.1>-Band 1 Attack (ms)
+slider8:100<10,2000,0.1>-Band 1 Release (ms)
+slider9:0<-12,24,0.1>-Band 1 Makeup (dB)
+slider10:0<0,1,1{In,Bypass}>-Band 1 Bypass
+slider11:0<0,1,1{Off,Solo}>-Band 1 Solo
+slider12:0<-60,0,0.1>-Band 2 Threshold (dB)
+slider13:1<1,20,0.1>-Band 2 Ratio
+slider14:20<0.1,200,0.1>-Band 2 Attack (ms)
+slider15:100<10,2000,0.1>-Band 2 Release (ms)
+slider16:0<-12,24,0.1>-Band 2 Makeup (dB)
+slider17:0<0,1,1{In,Bypass}>-Band 2 Bypass
+slider18:0<0,1,1{Off,Solo}>-Band 2 Solo
+slider19:0<-60,0,0.1>-Band 3 Threshold (dB)
+slider20:1<1,20,0.1>-Band 3 Ratio
+slider21:20<0.1,200,0.1>-Band 3 Attack (ms)
+slider22:100<10,2000,0.1>-Band 3 Release (ms)
+slider23:0<-12,24,0.1>-Band 3 Makeup (dB)
+slider24:0<0,1,1{In,Bypass}>-Band 3 Bypass
+slider25:0<0,1,1{Off,Solo}>-Band 3 Solo
+slider26:0<-60,0,0.1>-Band 4 Threshold (dB)
+slider27:1<1,20,0.1>-Band 4 Ratio
+slider28:20<0.1,200,0.1>-Band 4 Attack (ms)
+slider29:100<10,2000,0.1>-Band 4 Release (ms)
+slider30:0<-12,24,0.1>-Band 4 Makeup (dB)
+slider31:0<0,1,1{In,Bypass}>-Band 4 Bypass
+slider32:0<0,1,1{Off,Solo}>-Band 4 Solo
+slider33:0<-60,0,0.1>-Band 5 Threshold (dB)
+slider34:1<1,20,0.1>-Band 5 Ratio
+slider35:20<0.1,200,0.1>-Band 5 Attack (ms)
+slider36:100<10,2000,0.1>-Band 5 Release (ms)
+slider37:0<-12,24,0.1>-Band 5 Makeup (dB)
+slider38:0<0,1,1{In,Bypass}>-Band 5 Bypass
+slider39:0<0,1,1{Off,Solo}>-Band 5 Solo
+slider40:-90<-90,24,0.1>-Band 1 Peak (dB)
+slider45:0<0,90,0.1>-Band 1 Reduction (dB)
+slider41:-90<-90,24,0.1>-Band 2 Peak (dB)
+slider46:0<0,90,0.1>-Band 2 Reduction (dB)
+slider42:-90<-90,24,0.1>-Band 3 Peak (dB)
+slider47:0<0,90,0.1>-Band 3 Reduction (dB)
+slider43:-90<-90,24,0.1>-Band 4 Peak (dB)
+slider48:0<0,90,0.1>-Band 4 Reduction (dB)
+slider44:-90<-90,24,0.1>-Band 5 Peak (dB)
+slider49:0<0,90,0.1>-Band 5 Reduction (dB)
+slider50:0<0,126,1>-Console detector pair offset
+slider51:3<1,5,1>-Selected Band
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+// Stereo fourth-order Linkwitz-Riley. A second-order all-pass equals
+// the sum of the two cascaded branches for each later crossover.
+function split_coeff(p,hz) local(w,c,a) (
+ w=2*$pi*hz/srate; c=cos(w); a=sin(w)/sqrt(2);
+ p[0]=(1-c)*.5/(1+a); p[1]=(1+c)*.5/(1+a);
+ p[2]=-2*c/(1+a); p[3]=(1-a)/(1+a); p[4]=hz;
+);
+function filter2(p,z,x,g,sign2) local(y) (
+ y=g*x+z[0]; z[0]=g*sign2*x-p[2]*y+z[1]; z[1]=g*x-p[3]*y; y;
+);
+function align2(p,z,x) local(y) (
+ y=p[3]*x+z[0]; z[0]=p[2]*(x-y)+z[1]; z[1]=x-p[3]*y; y;
+);
+function bands(x,z,dst) local(i,j,p,a,b) (
+ i=0; loop(4,
+  p=8*i; a=filter2(p,z,x,p[0],2); a=filter2(p,z+2,a,p[0],2);
+  b=filter2(p,z+4,x,p[1],-2); x=filter2(p,z+6,b,p[1],-2);
+  z+=8; j=i+1; loop(3-i,a=align2(8*j,z,a);z+=2;j+=1;);
+  dst[i]=a; i+=1;
+ );dst[4]=x;
+);
+function configure() local(i,last,hz,p,n) (
+ last=10; i=0; loop(4,
+  hz=max(last*1.01,min(.45*srate/(1.01^(3-i)),slider(i+1)));
+  split_coeff(8*i,hz); last=hz; i+=1;
+ );
+ solo=0; i=0; loop(5,
+  n=5+i*7; p=64+8*i;
+  p[0]=slider(n); p[1]=1-1/slider(n+1);
+  p[2]=exp(-1000/(srate*slider(n+2))); p[3]=exp(-1000/(srate*slider(n+3)));
+  p[4]=slider(n+4); p[5]=slider(n+5); p[6]=slider(n+6);
+  solo+=p[6]; i+=1;
+ );
+);
+pk=110; gr=116; left=128; right=136; keyl=144; keyr=152;
+fall=exp(-5/srate);
+@slider
+configure();
+@block
+ui_dirty ? (ui_dirty=0;configure(););
+i=0;loop(5,
+ slider(40+i)=max(-90,20*log10(max(.000001,pk[i])));
+ slider(45+i)=(64+i*8)[5] ? 0 : gr[i];i+=1;
+);
+@sample
+// Keep a short input history. The spectrum calculation runs in the editor only.
+1024[writepos]=.5*(spl0+spl1);writepos=(writepos+1)%4096;
+bands(spl0,200,left); bands(spl1,250,right);
+pair=slider50; sc=pair>=2 && pair+1<num_ch;
+sc ? (
+ bands(spl(pair),300,keyl); bands(spl(pair+1),350,keyr);
+ spl(pair)=0; spl(pair+1)=0;
+);
+spl0=spl1=0; i=0;loop(5,
+ p=64+i*8;
+ sensed=sc ? max(abs(keyl[i]),abs(keyr[i])) : max(abs(left[i]),abs(right[i]));
+ pk[i]=max(sensed,pk[i]*fall);
+ over=20*log10(max(.000000001,sensed))-p[0];
+ target=over<=-3 ? 0 : over>=3 ? p[1]*over : p[1]*(over+3)^2/12;
+ pole=target>gr[i] ? p[2] : p[3]; gr[i]=pole*gr[i]+(1-pole)*target;
+ gain=solo && !p[6] ? 0 : p[5] ? 1 : 10^((p[4]-gr[i])/20);
+ spl0+=left[i]*gain; spl1+=right[i]*gain; i+=1;
+);
+@gfx 940 458
+function logx(hz)(48+878*log(hz/20)/log(1000););
+function band_y(db)(79-2.25*max(-60,min(0,db)););
+function band_dial(n,x,title,fmt,lo,hi,step,lg,def) (
+ dial(n,x,374,43,title,fmt,lo,hi,step,lg,def);
+);
+ui_start(940,458,"5-Band Comp",0xe07cbd);
+box(10,51,920,198,0x15191d);
+jv=0;loop(6,
+ yv=band_y(-12*jv);stroke(48,yv,926,yv,ui_grid);
+ sprintf(#db,"%d",-12*jv);label(11,yv-9,35,18,#db,4,ui_dim);jv+=1;
+);
+// Peak-bin spectrum grouped into logarithmic columns.
+specbuf=8192;specpos=writepos;jv=0;
+loop(4096,
+ specbuf[jv]=1024[(specpos+jv)%4096]*(.5-.5*cos(2*$pi*jv/4096));jv+=1;
+);
+fft_real(specbuf,4096);fft_permute(specbuf,2048);
+jv=1; xv=48;
+loop(219,
+ fv=20*1000^((xv+4-48)/878);
+ endbin=min(2047,max(1,floor(fv*4096/srate)));
+ power_v=0;
+ loop(max(1,endbin-jv+1),
+  power_v=max(power_v,specbuf[2*jv]^2+specbuf[2*jv+1]^2);
+  jv=min(2047,jv+1);
+ );
+ jv=min(jv,endbin+1);
+ yv=band_y(10*log10(max(.00000000001,power_v/4194304)));
+ box(xv,yv,3,214-yv,0x4882ac);xv+=4;
+);
+ui_band=max(1,min(5,floor(slider51+.5)));
+jv=0;loop(5,
+ xv=jv==0 ? 48 : logx(slider(jv));
+ uv=jv==4 ? 926 : logx(slider(jv+1));wv=max(1,uv-xv);
+ nv=5+7*jv;
+ yv=band_y(slider(40+jv));gv=band_y(-slider(45+jv));
+ box(xv+3,yv,4,214-yv,slider(nv+5) ? 0x4e5760 : 0x78b5d8);
+ box(uv-10,79,6,gv-79,ui_yellow);
+ yv=band_y(slider(nv));
+ stroke(xv+1,yv,uv-1,yv,ui_accent);
+ dot((xv+uv)/2,yv,5,ui_accent);
+ wv>54 ? (sprintf(#band,"Band %d",jv+1);label(xv,54,wv,21,#band,1,ui_band==jv+1 ? ui_accent : ui_text););
+ ui_click && inside(xv,54,wv,161) ? (
+  put(51,jv+1);
+  abs(uy-yv)<11 ? ui_drag=100+nv;
+ );
+ sprintf(#band,"Band %d",jv+1);
+ key(12+jv*184,258,179,37,#band,ui_band==jv+1) ? put(51,jv+1);
+ jv+=1;
+);
+jv=1;loop(4,
+ xv=logx(slider(jv));stroke(xv,69,xv,220,ui_text);
+ xv=max(51,min(890,xv));
+ box(xv-36,219,72,25,0x25272a);
+ slider(jv)>=1000 ? sprintf(#cross,"%.2f kHz",slider(jv)/1000) : sprintf(#cross,"%d Hz",slider(jv));
+ label(xv-36,219,72,25,#cross,1,ui_accent);
+ ce_field(jv,jv,ui_x+(xv-36)*ui_z,ui_y+219*ui_z,72*ui_z,25*ui_z,
+  jv==1?20:ceil(slider(jv-1)*1.01),jv==4?20000:floor(slider(jv+1)/1.01),1,1,0);
+ ui_click && !ce_edit && (inside(xv-36,219,72,25)||inside(logx(slider(jv))-5,65,10,154)) ? (
+  ui_drag=200+jv;ui_anchor=ux;ui_cross=slider(jv);
+ );
+ jv+=1;
+);
+ui_drag>200 ? (
+ nv=ui_drag-200;
+ lo_x=nv==1 ? 20 : ceil(slider(nv-1)*1.01);
+ hi_x=nv==4 ? 20000 : floor(slider(nv+1)/1.01);
+ ux!=ui_anchor ? (ce_last=0;put(nv,max(lo_x,min(hi_x,floor(.5+ui_cross*1000^((ux-ui_anchor)/878))))););
+) : ui_drag>100 ? put(ui_drag-100,min(0,max(-60,floor(.5+10*(79-uy)/2.25)/10)));
+nv=5+(ui_band-1)*7;
+band_dial(nv,85,"Threshold","%.1f dB",-60,0,.1,0,0);
+band_dial(nv+1,236,"Ratio","%.1f:1",1,20,.1,0,1);
+band_dial(nv+2,387,"Attack","%.1f ms",.1,200,.1,1,20);
+band_dial(nv+3,538,"Release","%.1f ms",10,2000,.1,1,100);
+band_dial(nv+4,689,"Makeup","%+.1f dB",-12,24,.1,0,0);
+key(777,324,149,37,"Solo",slider(nv+6)) ? put(nv+6,!slider(nv+6));
+key(777,373,149,37,"Bypass",slider(nv+5)) ? put(nv+5,!slider(nv+5));
+ui_end();

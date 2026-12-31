@@ -1,0 +1,75 @@
+desc:UniVibe (Console Return)
+tags:modulation stereo
+slider1:5<0,10,0.01>Speed
+slider2:5<0,10,0.01>Intensity
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// StageAmp optical phase path. Return level replaces the pedal volume.
+os=8;
+dt=1/(os*srate);
+smooth=1-exp(-100/srate);
+speed=intensity=5;
+right.phase=.5;
+left.heat=right.heat=left.light=right.light=.35;
+heatUp=1-exp(-dt/.025); heatDown=1-exp(-dt/.06);
+lightUp=1-exp(-dt/.008); lightDown=1-exp(-dt/.035);
+lp=1-exp(-2*$pi*18000*dt);
+gr=1/100000; gc=.000001/dt;
+normalBias=gr+1/47000; lastBias=2/68000;
+// Fixed per oversampled time step. Light-dependent resistance remains live.
+inputDen=.01+dt; outputDen=.0047+dt; invGc=1/gc;
+normalD=gr+normalBias+gc; lastD=gr+lastBias+gc; cellC=-(gr+gc);
+step1=dt/.000000015; ga1=1/(4700+step1);
+step2=dt/.00000022; ga2=1/(4700+step2);
+step3=dt/.00000000047; ga3=1/(4700+step3);
+step4=dt/.0000000047; ga4=1/(4700+step4);
+function cell(x,gb,stepC,ga,d) instance(ca,cb,bootstrap)
+  local(a,p,q,det,v) (
+  a=ga+gb+gr;
+  p=ga*(-x-ca)+gb*(x-cb); q=gc*bootstrap;
+  det=a*d+gr*cellC;
+  v=(p*d+gr*q)/det;
+  ca+=ga*(-x-v-ca)*stepC;
+  cb+=gb*(x-v-cb)/gc;
+  bootstrap=(a*q-cellC*p)/det-v;
+  max(-5,min(5,v));
+);
+function voice(x) instance(prev,inputCap,outputCap,phase,heat,light,c1,c2,c3,c4,low1,low2)
+  local(k,y,power,ldr,gb) (
+  k=0;
+  loop(os,
+    k+=1;
+    y=prev+(x-prev)*k/os;
+    inputCap+=(y-inputCap)*dt/inputDen;
+    y-=inputCap;
+    phase+=step; phase-=floor(phase);
+    power=(.5+.048*intensity*sin(2*$pi*phase))^2;
+    heat+=(power-heat)*(power>heat ? heatUp : heatDown);
+    light+=(heat-light)*(heat>light ? lightUp : lightDown);
+    ldr=1/(1/2000000+light^.8/2000);
+    gb=1/(4700+ldr+invGc);
+    y=c1.cell(y,gb,step1,ga1,normalD);
+    y=c2.cell(y,gb,step2,ga2,normalD);
+    y=c3.cell(y,gb,step3,ga3,normalD);
+    y=c4.cell(y,gb,step4,ga4,lastD);
+    outputCap+=(y-outputCap)*dt/outputDen;
+    low1+=lp*(y-outputCap-low1); low2+=lp*(low1-low2);
+  );
+  prev=x;
+  low2;
+);
+
+@slider
+targetSpeed=slider1;
+targetIntensity=slider2;
+
+@sample
+speed+=(targetSpeed-speed)*smooth;
+intensity+=(targetIntensity-intensity)*smooth;
+step=dt*20^(speed/10)/(2*$pi*.00000068*250000*sqrt(6));
+spl0=left.voice(spl0);
+spl1=right.voice(spl1);

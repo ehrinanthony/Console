@@ -1,9 +1,16 @@
 # Installation
 
-The supported binary package is Windows x64. REAPER 7.x is the development target.
-macOS/Linux native-menu binaries are not included.
+REAPER 7.x is the development target. Choose the native ZIP for your operating system for Tape and shared Bleed. The optional JSFX configuration archive omits the shared deck.
 
-## Standard and portable installations
+## macOS universal and Linux x64
+
+Extract the native ZIP. Close REAPER and run `bash "Install Console.sh"` from the extracted directory. The installer verifies the payload and saves replaced files under Console Archives in the REAPER resource directory. Set REAPER_RESOURCE_PATH and CONSOLE_CLAP_PATH for custom installations. Old JSFX files stay in place on these platforms. Start a fresh project and keep Tape instances in the same host process.
+
+Load `Scripts/Ehrin Stage Mixer/Ehrin Stage Mixer.lua` from the Action List. Install js_ReaScriptAPI separately for window maximization. The portable menus are used on these platforms. Linux needs X11 or XWayland. macOS builds are ad hoc signed and lack Apple notarization, so Gatekeeper may block downloaded copies.
+
+## Windows x64
+
+### Standard and portable installations
 
 Extract the release ZIP first. Close all REAPER instances and run `Install Console.cmd`.
 The default destination is `%APPDATA%\REAPER`. A portable install can pass its
@@ -16,12 +23,22 @@ After installation, open REAPER's Action List and load
 Run the Console action; optionally assign your preferred shortcut. Ctrl+M is a
 suggestion, not an automatic replacement for an existing keyboard assignment.
 
-## Lua installer
+## Windows plugins and upgrades
 
-`Install Ehrin Stage Mixer.lua` is the legacy in-REAPER installer. It registers
-the action and supports first-time installation. If a loaded native extension
-needs updating, it stops before changing files and directs you to the closed-REAPER
-installer. A restart is needed after first installing native extensions.
+The installer copies ConsoleFX.clap and ConsoleTape.clap into
+`%LOCALAPPDATA%\Programs\Common\CLAP`. A custom CLAP directory can be passed
+with `-ClapPath` if REAPER scans that directory. The resource path and plugin
+path are independent. After verification, the installer deletes the 89 managed
+JSFX under Effects/Ehrin without backing them up. Other effects and earlier
+archives remain in place. Back up old JSFX first if you still need them.
+
+## Cross-platform JSFX
+
+Import Console-7.0-Cross-Platform.ReaperConfigZip from REAPER preferences,
+then load the mixer action. It includes 88 JSFX, with Silky and Vintage Exciter.
+The shared Tape page and CLAP integration are omitted. Importing does not delete
+old files. Use a separate resource folder for each edition. Projects retain
+their original effect IDs.
 
 ## Updating and reverting
 

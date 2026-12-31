@@ -1,0 +1,44 @@
+// Shadow Channel asymmetric color stage, DC rejection and stereo RMS readouts.
+@init
+function primitive(x,bias,offset,scale) local(u) (
+  u=abs(1.6*x+bias);
+  (u+log(1+exp(-2*u))-offset*x*1.6)/(2.56*scale)-.5*x*x;
+);
+function residual(x,last,bias,offset,scale) local(mid) (
+  abs(x-last)>0.00001 ?
+    (primitive(x,bias,offset,scale)-primitive(last,bias,offset,scale))/(x-last) :
+    (mid=(x+last)*.5; (2/(1+exp(-2*(1.6*mid+bias)))-1-offset)/(1.6*scale)-mid);
+);
+function color(x,mix) instance(last,prior,dc) local(n) (
+  n=(mix<1 ? (1-mix)*residual(x,last,.45,bias0,scale0) : 0)
+    +(mix>0 ? mix*residual(x,last,0,0,1) : 0);
+  last=x; dc=n-prior+pole*dc; prior=n; x+dc;
+);
+pole=exp(-2*$pi*8/srate); bias0=2/(1+exp(-.9))-1; scale0=1-bias0*bias0;
+smooth=1-exp(-200/srate);
+
+rms_a=1-exp(-1/(.15*srate));
+function measure(x) instance(power) (power+=rms_a*(x*x-power););
+function meter(x,y,w,v) local(db,j,fill,colour) (
+ db=10*log10(max(.0000000001,v));
+ fill=floor((db+60)/60*36+.5);
+ j=0;loop(36,
+ colour=j>=35 ? 0xf06c70 : j>=30 ? 0xf2c056 : 0x58c69b;
+ box(x+j*w/36,y,w/36-1.5,17,j<fill ? colour : 0x363a40);j+=1;
+ );
+ sprintf(#reading,"%+.1f",db);
+ label(x+w+3,y-4,54,25,db<=-60 ? "—" : #reading,1,ui_text);
+);
+function pair(x,w,title,l,r) local(j) (
+ box(x,56,w,154,0x15181b);
+ label(x,63,w,26,title,2,ui_text);
+ label(x+4,96,25,24,"L",1,ui_dim);
+ label(x+4,127,25,24,"R",1,ui_dim);
+ meter(x+32,100,w-94,l);meter(x+32,131,w-94,r);
+ j=0;loop(5,
+ sprintf(#scale,"%d",j*15-60);
+ label(x+12+(w-94)*j/4,157,40,24,#scale,4,ui_dim);j+=1;
+ );
+ label(x+w-61,157,60,24,"dBFS",4,ui_dim);
+);
+

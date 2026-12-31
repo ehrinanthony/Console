@@ -1,0 +1,63 @@
+desc:Console Lab - 2254 stereo compressor study
+tags: dynamics compressor
+slider1:0<-20,20,0.1>Input trim (dB)
+slider2:0<-20,20,0.1>Output gain (dB)
+slider3:1<0,4,1{1.5,2,3,4,6}>Compression ratio
+slider4:0<-20,10,2>Threshold (dBu)
+slider5:1<0,3,1{400 ms,800 ms,1.5 s,Auto}>Recovery
+slider6:1<0,1,1{Out,In}>Compressor
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+@init
+ext_gr_meter=0;
+1120[0]=1.5;
+1120[1]=2;
+1120[2]=3;
+1120[3]=4;
+1120[4]=6;
+1184[0]=400;
+1184[1]=800;
+1184[2]=1500;
+1184[3]=100;
+1216[0]=0;
+1216[1]=1;
+smooth=1-exp(-1/(.005*srate)); slow=1-exp(-1/(1.5*srate));
+wet=1216[min(1,max(0,floor(slider6+.5)))];
+input_gain=10^(slider1/20); output_gain=10^(slider2/20); last_gain=1;
+@slider
+input_target=10^(slider1/20); output_target=10^(slider2/20);
+wet_target=1216[min(1,max(0,floor(slider6+.5)))]; ratio=1120[min(4,max(0,floor(slider3+.5)))]; knee=6;
+threshold=slider4-22; auto_mode=(1184[min(3,max(0,floor(slider5+.5)))]==100);
+attack=1-exp(-1000/(srate*5)); release=1-exp(-1000/(srate*1184[min(3,max(0,floor(slider5+.5)))]));
+slope=ratio-1;
+knee_start=10^((threshold-knee*.5)/10);
+// Feedback stability bound is constant until a control changes.
+limit_step=1/ratio;
+attack=min(attack,limit_step);
+@block
+ext_gr_meter=20*log10(max(0.0000000001,1+wet*(last_gain-1)));
+moving=abs(input_target-input_gain)+abs(output_target-output_gain)+abs(wet_target-wet)>0;
+@sample
+moving ? (
+input_gain+=smooth*(input_target-input_gain); output_gain+=smooth*(output_target-output_gain);
+wet+=smooth*(wet_target-wet);
+);
+l=spl0*input_gain; r=spl1*input_gain;
+dl=l*last_gain; dr=r*last_gain;
+power=max(dl*dl,dr*dr);
+detected=power;
+detected<=knee_start ? target=0 : (
+  over=10*log10(detected)-threshold;
+  knee>0 && abs(over)<knee*.5 ? over=(over+knee*.5)^2/(2*knee) : over=max(over,0);
+  target=over*slope;
+);
+memory+=slow*(reduction-memory);
+recovery=auto_mode ? release/(1+.5*min(30,memory)) : release;
+speed=target>reduction ? attack : min(recovery,limit_step);
+reduction+=speed*(target-reduction);
+last_gain=reduction>0 ? 10^(-min(160,reduction)/20) : 1;
+mix_gain=1+wet*(last_gain-1);
+spl0=l*mix_gain*output_gain;
+spl1=r*mix_gain*output_gain;

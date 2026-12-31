@@ -1,0 +1,66 @@
+desc:Ensemble (Console Return)
+tags:modulation stereo
+slider1:5<0,10,0.01>Rate
+slider2:5<0,10,0.01>Depth
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// StageAmp Ensemble, complementary emphasis around the variable-clock delay.
+function coeff(hz) local(g) (
+  g=tan($pi*min(hz/srate,.45));
+  g/(1+g);
+);
+function low(x,k) instance(z) local(v,y) (
+  v=(x-z)*k;
+  y=z+v;
+  z=y+v;
+  y;
+);
+function bandwidth(x) instance(first,x1,x2,y1,y2) local(y) (
+  x=first.low(x,lpK);
+  y=b0*(x+2*x1+x2)-a1*y1-a2*y2;
+  x2=x1; x1=x; y2=y1; y1=y;
+  y;
+);
+function voice(x,base,modulation) instance(inputHP,pre,sendHP,before,receiveHP,after,post)
+  local(p,i,f,y) (
+  x-=inputHP.low(x,inputK);
+  x=5.7*x-4.7*pre.low(x,preK);
+  base[wr]=before.bandwidth(x-sendHP.low(x,sendK));
+  p=wr-.008*srate/(1+.045*depth*modulation);
+  p<0 ? p+=size;
+  i=floor(p); f=p-i;
+  y=base[i]*(1-f)+base[i+1==size ? 0 : i+1]*f;
+  y=after.bandwidth(y-receiveHP.low(y,receiveK));
+  y/5.7+(1-1/5.7)*post.low(y,postK);
+);
+inputK=coeff(1/(2*$pi*.019129));
+preK=coeff(1/(2*$pi*.000068));
+postK=coeff(1/(2*$pi*.0003876));
+sendK=coeff(48.2); receiveK=coeff(14.6);
+lpK=coeff(6600);
+k=tan($pi*min(6900/srate,.45));
+norm=1/(1+k+k*k);
+b0=k*k*norm; a1=2*(k*k-1)*norm; a2=(1-k+k*k)*norm;
+size=ceil(.016*srate)+2;
+wr=phase=lfo=0;
+rate=depth=5;
+smooth=1-.998^(48000/srate);
+slew=1-exp(-2*$pi*72/srate);
+
+@slider
+targetRate=slider1;
+targetDepth=slider2;
+
+@sample
+rate+=(targetRate-rate)*smooth;
+depth+=(targetDepth-depth)*smooth;
+phase+=.35*10^(rate/10)/srate;
+phase-=floor(phase);
+lfo+=(1-4*abs(phase-.5)-lfo)*slew;
+spl0=left.voice(spl0,0,lfo);
+spl1=right.voice(spl1,size,-lfo);
+wr+=1; wr>=size ? wr=0;

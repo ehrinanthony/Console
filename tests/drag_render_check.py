@@ -27,4 +27,17 @@ assert(configured==12)
 for i=10,60 do label(i,0) end
 label(10,98)
 """)
+# Hundreds of knob positions should only allocate one texture at a fixed scale.
+lua.execute('''
+local zoom=1
+local allocations,pointers=0,0
+local function noop()end
+local function color()end
+local function clamp(v,a,b)return math.max(a,math.min(b,v))end
+local gfx={setimgdim=function()allocations=allocations+1 end,circle=noop,rect=noop,blit=noop,
+ triangle=function()pointers=pointers+1 end}
+'''+s[s.index('local knobSprites,knobSlot'):s.index('local function normalize(')]+'''
+for i=0,600 do draw_knob(50,50,15,{36,36,36},i/600)end
+assert(allocations==1 and pointers==601)
+''')
 print('PASS: drag precedes display reads, 600 simulated labels use 12 font configurations, resize eviction preserves style.')

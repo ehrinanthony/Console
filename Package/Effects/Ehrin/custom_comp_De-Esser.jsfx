@@ -1,0 +1,55 @@
+desc:Console Dynamics - De-Esser
+// Shadow VocalDeesser with a separate linked stereo key.
+slider1:9000<2000,16000,1>-Frequency (Hz)
+slider2:-26<-60,0,0.1>-Threshold (dB)
+slider3:8<0,24,0.1>-Range (dB)
+slider4:0<0,1,1{Off,On}>-Solo Removal
+slider5:0<0,126,1>-Console detector pair offset
+slider6:0<0,24,0.01>-Gain Reduction (dB)
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+function residual(x) instance(z1 z2) local(y) (
+  y=b*x+z1;
+  z1=2*b*x-a1*y+z2; z2=b*x-a2*y;
+  x-y;
+);
+attack=exp(-2500/srate); release=exp(-1/(.06*srate));
+function panel_config() (
+w=2*$pi*min(.45*srate,slider1)/srate;
+alpha=sin(w)/sqrt(2); b=(1-cos(w))*.5/(1+alpha);
+a1=-2*cos(w)/(1+alpha); a2=(1-alpha)/(1+alpha);
+);
+@slider
+panel_config();
+@block
+ui_dirty ? (ui_dirty=0;panel_config(););
+@sample
+pair=slider5;
+hl=l.residual(spl0); hr=r.residual(spl1);
+pair>=2 && pair+1<num_ch ? (
+  peak=max(abs(kl.residual(spl(pair))),abs(kr.residual(spl(pair+1))));
+  spl(pair)=0; spl(pair+1)=0;
+) : peak=max(abs(hl),abs(hr));
+target=min(slider3,max(0,(20*log10(max(0.000000000001,peak))-slider2)*.8));
+a=target>gr ? attack : release;
+gr=target+a*(gr-target);
+slider6=gr;
+cut=1-10^(-gr/20);
+spl0=slider4 ? hl*cut : spl0-hl*cut;
+spl1=slider4 ? hr*cut : spl1-hr*cut;
+
+@gfx 900 422
+ui_start(900,422,"De-Esser",0x50c7a7);
+box(18,54,864,174,0x16191d);
+label(45,64,190,32,"Gain Reduction",2,ui_text);
+sprintf(#ui_s,"%.1f dB",gr);label(730,64,130,32,#ui_s,3,ui_accent);
+bar(58,108,784,52,gr/24,ui_accent);
+ui_i=0;loop(9,sprintf(#ui_s,"%d",ui_i*3);label(33+98*ui_i,170,50,22,#ui_s,1,ui_dim);ui_i+=1;);
+ui_r=58+784*slider3/24;stroke(ui_r,98,ui_r,166,ui_yellow);
+key(680,306,172,42,"Solo Removal",slider4) ? put(4,1-slider4);
+dial(1,130,328,45,"Frequency","%.0f Hz",2000,16000,1,1,9000);
+dial(2,340,328,45,"Threshold","%.1f dB",-60,0,0.1,0,-26);
+dial(3,550,328,45,"Range","%.1f dB",0,24,0.1,0,8);
+ui_end();

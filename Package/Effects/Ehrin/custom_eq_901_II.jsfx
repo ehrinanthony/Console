@@ -1,0 +1,425 @@
+desc:Console EQ - 901 II (Dynamic EQ)
+tags: EQ dynamics compressor expander
+options:maxmem=65536 gmem=Console901Spectrum
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+slider1:100<40,320,1>-LF Frequency (Hz)
+slider2:1<0.5,3,0.01>-LF Width (Oct)
+slider3:0<-30,16,0.1>-LF Comp / Exp (dB)
+slider4:-4<-30,20,0.1>-LF Threshold (dBu)
+slider5:1<0,1,1{Out,In}>-LF Band In
+slider6:0<0,1,1{Bell,Shelf}>-LF Filter
+slider7:0<0,1,1{Above,Below}>-LF Trigger
+slider8:0<0,1,1{Auto,Fast}>-LF Release
+slider9:450<150,1600,1>-LM Frequency (Hz)
+slider10:1<0.5,3,0.01>-LM Width (Oct)
+slider11:0<-30,16,0.1>-LM Comp / Exp (dB)
+slider12:-4<-30,20,0.1>-LM Threshold (dBu)
+slider13:1<0,1,1{Out,In}>-LM Band In
+slider14:0<0,1,1{Bell,Defeat}>-LM Filter
+slider15:0<0,1,1{Above,Below}>-LM Trigger
+slider16:0<0,1,1{Auto,Fast}>-LM Release
+slider17:3000<800,9000,1>-HM Frequency (Hz)
+slider18:1<0.5,3,0.01>-HM Width (Oct)
+slider19:0<-30,16,0.1>-HM Comp / Exp (dB)
+slider20:-4<-30,20,0.1>-HM Threshold (dBu)
+slider21:1<0,1,1{Out,In}>-HM Band In
+slider22:0<0,1,1{Bell,Defeat}>-HM Filter
+slider23:0<0,1,1{Above,Below}>-HM Trigger
+slider24:0<0,1,1{Auto,Fast}>-HM Release
+slider25:8000<1600,18000,1>-HF Frequency (Hz)
+slider26:1<0.5,3,0.01>-HF Width (Oct)
+slider27:0<-30,16,0.1>-HF Comp / Exp (dB)
+slider28:-4<-30,20,0.1>-HF Threshold (dBu)
+slider29:1<0,1,1{Out,In}>-HF Band In
+slider30:0<0,1,1{Bell,Shelf}>-HF Filter
+slider31:0<0,1,1{Above,Below}>-HF Trigger
+slider32:0<0,1,1{Auto,Fast}>-HF Release
+slider33:1<0,1,1{Out,In}>-EQ In
+slider34:0<-18,12,0.1>-Output (dB)
+slider35:0<0,1,1{Off,On}>-Spectrum
+slider36:0<-30,16,0.01>-L Live Gain (dB)
+slider37:0<-30,16,0.01>-LM Live Gain (dB)
+slider38:0<-30,16,0.01>-HM Live Gain (dB)
+slider39:0<-30,16,0.01>-H Live Gain (dB)
+slider40:48000<1000,1536000,1>-Processing Rate (Hz)
+slider41:0<0,16777215,1>-Console Spectrum ID
+
+options:want_all_kb
+import console_entry.jsfx-inc
+@init
+// A full-scale sine is +20 dBu. Peak detector calibrated to sine amplitude.
+db=log(10)/20;
+smooth=1-exp(-1/(.004*srate));
+fastPeak=exp(-1/(.018*srate));
+slowPeak=exp(-1/(.23*srate));
+holdDecay=exp(-1/(.4*srate));
+ring=4096; spectrum=8192; bins=16384;
+wp=listen=drag=0; lf.level=lm.level=hm.level=hf.level=-180;
+function limit(x,a,b)(min(b,max(a,x)));
+// The published control ranges are exact. Knee and detector timing are engineering approximations.
+function configure(k,edge) instance(freq,w,type,amt,th,below,fast,on,pol,knee,ratio,xf,bw,level,mix,atk,rel) local(r) (
+ freq=min(.475*srate,slider(k)); w=slider(k+1);
+ amt=slider(k+2); th=slider(k+3); on=slider(k+4);
+ type=slider(k+5)*edge; below=slider(k+6); fast=slider(k+7);
+ pol=amt<0?-1:1;
+ r=abs(amt)/(amt<0?30:16);
+ knee=12-11.5*r;
+ ratio=r*(2-r);
+ xf=tan($pi*freq/srate);
+ // Half-power width in octaves, corrected for digital frequency warping.
+ bw=exp(min(2.5,.34657359*w*(2*$pi*freq/srate)/sin(2*$pi*freq/srate))); bw-=1/bw;
+ atk=1-exp(-1/(srate*(.0006+.45/freq)));
+ rel=1-exp(-1/(srate*((fast?.022:.115)+1.5/freq)));
+ !ready ? (mix=on;);
+);
+function setup() ( gainTarget=exp(db*slider34);
+ lf.configure(1,1); lm.configure(9,3); hm.configure(17,3); hf.configure(25,2);
+ !ready ? (wet=slider33; trim=gainTarget;);
+ ready=1;
+);
+// Topology-preserving state variable bandpass and one-pole complementary shelves.
+function path(x,g,q,coef,lp) instance(z1,z2,z3,bell,low) local(v) (
+ v=x-z2; bell=coef*(z1+g*v);
+ z2+=2*g*bell; z1=2*bell-z1; bell*=q;
+ low=z3+lp*(x-z3); z3=2*low-z3;
+);
+function band(x,y,id) instance(a,b,xf,bw,g,q,alt,type,pol,knee,ratio,amt,below,fast,atk,rel,th,peak,avg,level,change,mix,on,listenMix,delta)
+ local(c,l,u,v,p,d,drive,tgt,rate) (
+ g+=smooth*(xf-g); q+=smooth*(bw-q);
+ alt+=smooth*((type>0)-alt);
+ c=1/(1+g*(g+q)); l=g/(1+g);
+ a.path(x,g,q,c,l); b.path(y,g,q,c,l);
+ alt===0 ? (u=a.bell;v=b.bell;) : (
+ u=a.bell+alt*((id==1?a.low:id==4?x-a.low:x)-a.bell);
+ v=b.bell+alt*((id==1?b.low:id==4?y-b.low:y)-b.bell);
+ );
+ p=max(abs(u),abs(v));
+ peak=max(p,peak*fastPeak); avg=max(p,avg*slowPeak);
+ level=20+log(max(peak,0.0000000001))/db-th;
+ // A zero-range band still tracks both detectors, filter states and Listen.
+ amt===0 && change===0 ? delta=0 : (
+ d=below?-level:level;
+ drive=d< -.5*knee?0:d>.5*knee?d:sqr(d+.5*knee)/ (2*knee);
+ tgt=pol*min(abs(amt),ratio*drive);
+ // Transients recover quickly. Sustained material follows a slower release.
+ rate=below && abs(tgt)<abs(change)?atk:abs(tgt)>abs(change)?atk*(1+min(2,drive/12)):rel*(fast?1:1.9-1.5*peak/max(avg,0.0000000001));
+ change+=min(1,rate)*(tgt-change);
+ delta=exp(db*change)-1;
+ );
+ mix+=smooth*(on-mix);
+ delta*=mix;
+ listen || listenMix!==0 ? (
+ listenMix+=smooth*((listen==id)-listenMix);
+ auditionL+=listenMix*u; auditionR+=listenMix*v;
+ );
+ outL=x+u*delta; outR=y+v*delta;
+);
+// Shared Hann window and logarithmic frequency projection. The editor and
+// audio thread use separate FFT scratch buffers and never share FFT state.
+window=24576; wi=0;
+loop(4096,window[wi]=.5-.5*cos(2*$pi*wi/4096);wi+=1;);
+function analyze(buf,points,dest) local(i,j,x,hz,bin,prev,m,a,p,pos,nextBin,f,halfStep,last) (
+ p=wp;i=0;
+ loop(4096,
+    buf[i]=ring[(p+i)&4095]*window[i];i+=1;
+ );
+ fft_real(buf,4096);fft_permute(buf,2048);
+ x=0;prev=1;halfStep=exp(.5*log(1000)/points);
+ loop(points+1,
+   hz=20*exp(x*log(1000)/points);
+   pos=limit(hz*4096/srate,1,2047);
+   bin=floor(pos); nextBin=min(2047,bin+1); f=pos-bin;
+   m=(1-f)*(sqr(buf[2*bin])+sqr(buf[2*bin+1]))
+     +f*(sqr(buf[2*nextBin])+sqr(buf[2*nextBin+1]));
+   // Group FFT bins at the log midpoint between adjacent display columns.
+   j=prev;last=min(2047,floor(pos*halfStep));
+   loop(max(0,last-j+1),m=max(m,sqr(buf[2*j])+sqr(buf[2*j+1]));j+=1;);
+   prev=last+1;
+   a=limit(224+2.45*log(max(0.000000000000001,m/sqr(2048)))/(2*db),0,224);
+   dest[x]=a;x+=1;
+ );
+);
+// One 80-cell shared page per instance. Only visible strips request frames.
+function claimPage() (
+ spectrumID=1+(atomic_add(gmem[0],1)%16777214);
+ page=80+80*(spectrumID%8192);
+ gmem[page+1]=gmem[page+2]=0;
+ gmem[page]=spectrumID;
+ lastRequest=nextFrame=0;
+);
+claimPage();
+ready=0; setup();
+lf.g=lf.xf; lm.g=lm.xf; hm.g=hm.xf; hf.g=hf.xf;
+lf.q=lf.bw; lm.q=lm.bw; hm.q=hm.bw; hf.q=hf.bw;
+lf.alt=lf.type>0; lm.alt=lm.type>0; hm.alt=hm.type>0; hf.alt=hf.type>0;
+@slider
+setup();
+
+@block
+// Meter outputs for the Console strip. No automation or audio routing writes.
+slider36=lf.change; slider37=lm.change; slider38=hm.change; slider39=hf.change;
+slider40=srate;
+gmem[page]!=spectrumID ? claimPage();
+slider41=spectrumID;
+slider35 && gmem[page+1]!=lastRequest && time_precise()>=nextFrame ? (
+ lastRequest=gmem[page+1];
+ nextFrame=time_precise()+.033;
+ analyze(32768,72,40960);
+ j=0;
+ loop(73,gmem[page+3+j]=40960[j];j+=1;);
+ gmem[page+2]=lastRequest;
+);
+
+@sample
+wet+=smooth*(slider33-wet);
+trim+=smooth*(gainTarget-trim);
+auditionL=auditionR=0;
+lf.band(spl0,spl1,1);
+lm.band(outL,outR,2);
+hm.band(outL,outR,3);
+hf.band(outL,outR,4);
+aud+=smooth*((listen>0)-aud);
+slider35 ? (ring[wp]=.5*(spl0+spl1); wp=(wp+1)&4095;);
+spl0+=wet*((1-aud)*outL*trim+auditionL-spl0);
+spl1+=wet*((1-aud)*outR*trim+auditionR-spl1);
+meter=max(max(abs(spl0),abs(spl1)),meter*holdDecay);
+listen>0 ? (timeout-=1; timeout<=0 ? listen=0;);
+
+
+@gfx 1000 568
+// Render at a fixed design size so the rack and graph stay aligned at any DPI.
+function col(c,a)(gfx_set(((c>>16)&255)/255,((c>>8)&255)/255,(c&255)/255,a));
+function box(x,y,w,h,c)(col(c,1);gfx_rect(x,y,w,h););
+function line(x,y,u,v,c,a)(col(c,a);gfx_line(x,y,u,v,1););
+function label(x,y,w,h,str,font,c)(
+ gfx_setfont(font); col(c,1);gfx_x=x;gfx_y=y;gfx_drawstr(str,5,x+w,y+h);
+);
+function hit(x,y,w,h)(mx>=x && mx<x+w && my>=y && my<y+h);
+function update(n,v)(
+ slider(n)!=v ? (slider(n)=v; slider_automate(slider(n)); setup(););
+);
+function chip(x,y,w,str,n,active,c) local(over) (
+ over=hit(x,y,w,25);
+ box(x,y,w,25,0x111517); box(x+1,y+1,w-2,23,active?c:over?0x535c60:0x353b3f);
+ line(x+2,y+1,x+w-3,y+1,0xffffff,.17);
+ label(x,y,w,24,str,2,active?0x101618:ink);
+ over && click && n>0 ? update(n,!slider(n));
+ over;
+);
+function freqx(hz)(44+928*log(hz/20)/log(1000));
+function ypos(v)(149-4.5*v);
+function grid(hz,str) local(x)(
+ x=freqx(hz);line(x,68,x,294,ink,.11);label(x-21,294,42,21,str,1,muted);
+);
+function axis(v,str) local(y)(
+ y=ypos(v); line(44,y,972,y,ink,v==0?.42:.1);label(3,y-10,38,20,str,1,muted);
+);
+function accent(i)(i==0?0xe8b46a:i==1?0x7ac8ac:i==2?0x77b8ea:0xd995a8);
+// The graphics thread owns cells 42000..45464, separate from both FFTs.
+function graphBand(k,base) instance(xf,bw,type,delta,lastF,lastW,lastType,lastPower,lastDelta) local(power,i,a,b,shape,live,freq,width,mode) (
+ live=delta;freq=xf;width=bw;mode=type;
+ shape=graphRate!==srate || freq!==lastF || width!==lastW || mode!==lastType;
+ b=slider(k+4)?exp(db*slider(k+2)):1;
+ power=b*b-1;
+ shape || power!==lastPower ? rangeDirty=1;
+ shape || lastDelta!==live ? liveDirty=1;
+ shape ? (
+  i=0;loop(465,
+   a=42000[i]/freq;
+   base[i]=mode==3?1:mode==1?1/(1+a*a):mode==2?a*a/(1+a*a):1/(1+sqr((a-1/a)/width));
+   i+=1;
+  );
+  lastF=freq;lastW=width;lastType=mode;
+ );
+ lastPower=power;lastDelta=live;
+);
+function curveTerm(h,p)(log(max(0.000000001,1+p*h)););
+function graphCurves() local(i,hz) (
+ rangeDirty=liveDirty=graphRate!==srate;
+ graphRate!==srate ? (
+  i=0;loop(465,hz=20*exp(i*2*log(1000)/928);42000[i]=tan($pi*min(.499*srate,hz)/srate);i+=1;);
+ );
+ lf.graphBand(1,42500);lm.graphBand(9,43000);hm.graphBand(17,43500);hf.graphBand(25,44000);
+ graphRate=srate;
+ rangeDirty ? (
+  i=0;loop(465,
+   44500[i]=curveTerm(42500[i],lf.lastPower)+curveTerm(43000[i],lm.lastPower)
+           +curveTerm(43500[i],hm.lastPower)+curveTerm(44000[i],hf.lastPower);
+   i+=1;
+  );
+ );
+);
+function dial(x,y,n,str,lo,hi,def,c,disabled) local(v,f,a,i,t,over,step,origin,travel) (
+ v=slider(n);
+ !disabled ? ce_field(n,n,ox+(x-29)*scale,oy+(y+25)*scale,58*scale,19*scale,lo,hi,(n-1)%8==0?1:(n-1)%8==1?.01:.1,1,0);
+ over=hit(x-29,y-37,58,62)&&!disabled;
+ step=(n-1)%8==0?1:(n-1)%8==1?.01:.1;
+ over && click ? (
+   drag=n; sy=my; start=v;
+   ce_double(-n) ? (update(n,def);drag=0;);
+ );
+ drag==n || (over && wheel) ? (
+   travel=(drag==n?(sy-my)/155:wheel/50)*(mouse_cap&8?.15:1);
+   travel!=0 ? ce_last=0;
+   origin=drag==n?start:v;
+   t=step==1?origin*exp(travel*log(hi/lo)):(n-1)%8==2?(
+     f=origin/(origin<0?60:32)+travel; f*(f<0?60:32);
+   ):origin+travel*(hi-lo);
+   update(n,limit(floor(t/step+.5)*step,lo,hi));
+ );
+ disabled ? c=0x727776;
+ label(x-31,y-46,62,20,str,1,disabled?muted:ink);
+ f=step==1?log(v/lo)/log(hi/lo):(n-1)%8==2?.5+v/(v<0?60:32):(v-lo)/(hi-lo);
+ i=0; loop(13,
+   a=-2.38+4.76*i/12;
+   line(x+sin(a)*22,y-cos(a)*22,x+sin(a)*25,y-cos(a)*25,i<=f*12?c:muted,.85);i+=1;
+ );
+ col(0x0a0d0e,1);gfx_circle(x,y+2,21,1,1);
+ col(over||drag==n?c:0x72777a,1);gfx_circle(x,y,20,1,1);
+ col(0x1b1e20,1);gfx_circle(x,y+1,18,1,1);
+ col(0x363b3e,1);gfx_circle(x,y-1,16,1,1);
+ a=-2.38+4.76*f;
+ line(x+sin(a)*6,y-cos(a)*6,x+sin(a)*18,y-cos(a)*18,c,1);
+ col(c,1);gfx_circle(x+sin(a)*14,y-cos(a)*14,2,1,1);
+ step==1 ? sprintf(#num,"%d",v):step==.01?sprintf(#num,"%.2f",v):sprintf(#num,"%+.1f",v);
+ label(x-30,y+25,60,19,disabled?"--":#num,2,disabled?muted:c);
+);
+function strip(i,title,low,high,def,mode,level,change) local(x,c,k,j,d,over) (
+ x=12+i*246;c=accent(i);k=1+8*i;
+ box(x,325,238,211,0x16191b);box(x+1,326,236,209,0x2d3235);
+ box(x+1,326,236,3,c);
+ label(x+6,333,54,23,title,3,c);
+ j=0;loop(16,
+   d=j<8?-(8-j)*3.75:(j-7)*2;
+   box(x+61+j*8,339,6,10,slider(k+4)&&slider33&&(j<8?change<=d+3.6:change>=d-1.85)?(j<8?0x71deb2:0xfa846e):0x171d20);
+   j+=1;
+ );
+ sprintf(#gr,"%+.1f",slider33&&slider(k+4)?change:0);
+ label(x+190,333,46,23,#gr,1,ink);
+ dial(x+31,402,k,"Hz",low,high,def,c,(i==1||i==2) && slider(k+5));
+ dial(x+89,402,k+1,"Oct",.5,3,1,c,slider(k+5));
+ dial(x+148,402,k+2,"C/Exp",-30,16,0,c,0);
+ dial(x+207,402,k+3,"dBu",-30,20,-4,c,0);
+ j=0;loop(6,
+   d=j==0?-12:j==1?-6:(j-2)*3;
+   box(x+9+j*13,454,11,5,level>=d?(j<2?0x77d19e:j==2?gold:0xef8669):0x141a1d);j+=1;
+ );
+ sprintf(#level,"Threshold  %+.1f",level); label(x+89,447,142,19,level< -60?"Threshold":#level,1,muted);
+ chip(x+8,469,42,"In",k+4,slider(k+4),c);
+ chip(x+54,469,60,mode,k+5,slider(k+5),c);
+ chip(x+118,469,60,"Below",k+6,slider(k+6),c);
+ chip(x+182,469,48,"Fast",k+7,slider(k+7),c);
+ over=chip(x+8,500,222,"Listen",0,listen==i+1,c);
+ over && click ? drag=80+i;
+ drag==80+i ? (timeout=srate*.35;listen=i+1;);
+);
+
+function node(i,lo,hi) local(k,x,y,c,over)(
+ k=1+8*i;x=freqx(slider(k));y=ypos(slider(k+2));c=accent(i);
+ over=sqr(mx-x)+sqr(my-y)<169;
+ over && click && !drag ? drag=60+i;
+ drag==60+i ? (
+   !(slider(k+5)&&(i==1||i==2)) ? update(k,limit(floor(20*exp((mx-44)*log(1000)/928)+.5),lo,hi));
+   update(k+2,limit(floor((149-my)/.45+.5)*.1,-30,16));
+ );
+ over && wheel && !slider(k+5) ? update(k+1,limit(slider(k+1)+.05*wheel,.5,3));
+ col(c,.2);gfx_circle(x,y,over||drag==60+i?17:13,1,1);
+ col(slider(k+4)?c:muted,1);gfx_circle(x,y,9,1,1);
+ sprintf(#id,"%d",i+1);label(x-10,y-10,20,20,#id,2,0x101618);
+);
+function plotFFT() local(x,i,h) (
+ analyze(spectrum,464,20480);
+ x=44;i=0;
+ loop(465,
+   bins[x]=max(20480[i],bins[x]*.94);
+   h=floor(bins[x]);box(x,294-h,2,h,0x25373f);
+   h>0 ? box(x,294-h,2,1,0x51717c);
+   x+=2;i+=1;
+ );
+);
+!fonts ? (
+ gfx_setfont(1,"Arial",14);gfx_setfont(2,"Arial",14,98);gfx_setfont(3,"Arial",18,98);
+ gfx_setfont(4,"Arial",24,98);fonts=1;
+);
+// Preserve the editor while stationary. Spectrum, Listen and mouse
+// gestures always run, including the release frame. Cache graphics only.
+gfx_clear=-1;
+ce_begin();
+frameTime=time_precise();
+redraw=ce_was || ce_edit || !framePainted || frameTime-framePainted>=.5 || gfx_w!=lastWidth || gfx_h!=lastHeight ||
+ mouse_x!=lastMouseX || mouse_y!=lastMouseY || mouse_cap || mouse_wheel || prevDown ||
+ drag || listen || slider35 || srate!==graphRate || meter!==lastMeter ||
+ lf.level!==lastLF || lm.level!==lastLM || hm.level!==lastHM || hf.level!==lastHF ||
+ lf.delta!==lf.lastDelta || lm.delta!==lm.lastDelta || hm.delta!==hm.lastDelta || hf.delta!==hf.lastDelta ||
+ lf.change!==prevLF || lm.change!==prevLM || hm.change!==prevHM || hf.change!==prevHF;
+idxUI=1;
+loop(35,
+  paramUI=slider(idxUI);
+  paramUI!==46000[idxUI] ? (redraw=1;46000[idxUI]=paramUI;);
+  idxUI+=1;
+);
+redraw ? (
+framePainted=frameTime;lastWidth=gfx_w;lastHeight=gfx_h;
+lastMouseX=mouse_x;lastMouseY=mouse_y;lastMeter=meter;
+lastLF=lf.level;lastLM=lm.level;lastHM=hm.level;lastHF=hf.level;
+prevLF=lf.change;prevLM=lm.change;prevHM=hm.change;prevHF=hf.change;
+scale=min(gfx_w/1000,gfx_h/568); ox=(gfx_w-scale*1000)/2;oy=(gfx_h-scale*568)/2;
+mx=(mouse_x-ox)/max(.001,scale);my=(mouse_y-oy)/max(.001,scale);
+down=mouse_cap&1;click=down&&!prevDown;prevDown=down;
+!down ? (drag=0;listen=0;);
+wheel=mouse_wheel/120;mouse_wheel=0;
+gfx_getimgdim(1,iw,ih);iw!=1000 ? gfx_setimgdim(1,1000,568);
+gfx_dest=1;
+ink=0xe9e6da;muted=0xabb2b3;gold=0xe7bc78;
+box(0,0,1000,568,0x1c2023);
+box(0,0,1000,53,0x303538);
+label(10,0,130,53,"CONSOLE",4,ink);
+label(145,0,82,53,"901 II",4,gold);
+label(233,0,103,53,"Dynamic EQ",2,muted);
+chip(365,14,84,"Spectrum",35,slider35,ink);
+chip(459,14,66,"EQ In",33,slider33,gold);
+line(549,26,573,26,gold,1);label(574,14,54,25,"Range",1,ink);
+line(635,26,659,26,0x83e0cf,1);label(661,14,48,25,"Live",1,ink);
+label(720,14,58,25,"Output",1,muted);
+sprintf(#out,"%+.1f dB",slider34);
+ce_field(34,34,ox+779*scale,oy+14*scale,76*scale,25*scale,-18,12,.1,1,0);
+chip(779,14,76,#out,0,drag==34,gold) ? (
+ click && !ce_edit ? (drag=34;start=slider34;sy=my;);
+ wheel ? update(34,limit(slider34+.5*wheel,-18,12));
+);
+drag==34 ? update(34,limit(start+floor(sy-my)*.1,-18,12));
+i=0;loop(4,
+ box(870+i*27,20,23,12,meter>=(i==0?.01:i==1?.31623:i==2?.56234:1)?(i==3?0xf47361:i==2?gold:0x77d19e):0x11181b);i+=1;
+);
+box(12,58,976,259,0x10181c);
+slider35 ? plotFFT();
+grid(20,"20");grid(50,"50");grid(100,"100");grid(200,"200");grid(500,"500");grid(1000,"1k");grid(2000,"2k");grid(5000,"5k");grid(10000,"10k");grid(20000,"20k");
+axis(16,"+16");axis(8,"+8");axis(0,"0");axis(-8,"-8");axis(-16,"-16");axis(-24,"-24");axis(-30,"-30");
+graphCurves();
+x=44;gi=0;
+loop(465,
+ potential=44500[gi];
+ liveDirty ? (
+  45000[gi]=curveTerm(42500[gi],lf.lastDelta*(lf.lastDelta+2))+curveTerm(43000[gi],lm.lastDelta*(lm.lastDelta+2))
+           +curveTerm(43500[gi],hm.lastDelta*(hm.lastDelta+2))+curveTerm(44000[gi],hf.lastDelta*(hf.lastDelta+2));
+ );
+ actual=45000[gi];gi+=1;
+ py=limit(ypos(potential/(2*db)),68,294);ay=limit(ypos(slider33*actual/(2*db)),68,294);
+ x>44 ? (
+   line(x-2,pp,x,py,gold,.95);
+   line(x-2,pa,x,ay,0x83e0cf,1);line(x-2,pa+1,x,ay+1,0x83e0cf,.8);
+ );
+ pp=py;pa=ay;x+=2;
+);
+node(0,40,320);node(1,150,1600);node(2,800,9000);node(3,1600,18000);
+strip(0,"LF",40,320,100,"Shelf",lf.level,lf.change);
+strip(1,"LM",150,1600,450,"Defeat",lm.level,lm.change);
+strip(2,"HM",800,9000,3000,"Defeat",hm.level,hm.change);
+strip(3,"HF",1600,18000,8000,"Shelf",hf.level,hf.change);
+label(0,537,1000,30,"Drag Points: Frequency / Comp-Exp     |     Wheel: Width     |     Double-Click Knob: Reset     |     Hold Listen: Solo Filter     |     0 dBFS = +20 dBu",1,muted);
+ce_written ? setup();
+gfx_dest=-1;box(0,0,gfx_w,gfx_h,0x171717);gfx_x=ox;gfx_y=oy;gfx_blit(1,scale,0);ce_end();
+);

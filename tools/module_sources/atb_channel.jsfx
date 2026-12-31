@@ -1,0 +1,177 @@
+desc:Console ATB - LRAB Preamp And EQ
+tags: EQ preamp
+options:maxmem=8192
+slider1:0<0,1,1{Out,In}>Preamp
+slider2:0<0,1,1{Line,Mic}>Input Path
+slider3:0<-10,10,0.1>Line Trim (dB)
+slider4:0<0,60,0.1>Mic Gain (dB)
+slider5:0<0,1,1{Out,In}>EQ
+slider6:0<-15,15,0.1>HF (dB)
+slider7:0<0,1,1{12 kHz,8 kHz}>HF Shelf
+slider8:0<-15,15,0.1>High Mid (dB)
+slider9:3300<1000,15000,1>High Mid Frequency (Hz)
+slider10:0<-15,15,0.1>Low Mid (dB)
+slider11:330<100,1500,1>Low Mid Frequency (Hz)
+slider12:0<-15,15,0.1>LF (dB)
+slider13:0<0,1,1{60 Hz,120 Hz}>LF Shelf
+slider14:0<0,1,1{Out,In}>80 Hz High Pass
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+@init
+// -18 dBFS sine peak = +4 dBu. Primary flux unit is -7 dBu at 20 Hz.
+// Trapezoidal solution of the loaded nonlinear magnetizing branch.
+function primary(x) instance(history) local(rhs,z,z2) (
+  rhs=history+dt*x/ref;
+  z=rhs;
+  loop(3,
+    z2=z*z;
+    z-=(z+dt*z*(.349+z2*(.0586+z2*(-.0143+.00357*z2)))-rhs)/(1+dt*(.349+z2*(.1758+z2*(-.0715+.02499*z2))));
+  );
+  history=2*z-history;
+  z2=z*z;
+  x-ref*z*(.349+z2*(.0586+z2*(-.0143+.00357*z2)));
+);
+// Unity small-signal slope with a rounded transition to finite supply rails.
+function rail(v) local(d) (
+  // Weak closed-loop curvature below the overload knee.
+  v=v*(1-.009*v*v/(1+v*v));
+  d=abs(v)-.78*ceiling;
+  d<=0 ? v : (v<0 ? -1 : 1)*(.78*ceiling+d/sqrt(1+(d/(.22*ceiling))^2));
+);
+// Evaluate the nonlinear residual at twice the sample rate. Keep the
+// linear path undelayed. The two inverting signs include winding polarity.
+function stage(v) instance(last,residue) local(mid,d,y) (
+  mid=(last+v)*.5;
+  d=rail(v)-v;
+  y=v+.25*(residue+d)+.5*(rail(mid)-mid);
+  last=v;residue=d;
+  max(-ceiling,min(ceiling,y));
+);
+function amplifier(v) instance(prev) local(y) (
+  y=v+hf*(prev-v);prev=v;y;
+);
+// Two stereo filter banks. Each stage occupies 9 words: five coefficients
+// followed by independent L/R transposed direct-form II delay pairs.
+function section(b0,b1,b2,a0,a1,a2) local(p) (
+  p=write_bank+1+write_bank[0]*9;
+  p[0]=b0/a0; p[1]=b1/a0; p[2]=b2/a0; p[3]=a1/a0; p[4]=a2/a0;
+  write_bank[0]+=1;
+);
+function bell(hz,db,q) local(w,a,d,r,p1,p2,d0,dn,g2,x,ny,n0,nn,sum,b1,c,s,den,disc,b0,b2) (
+  db != 0 ? (
+    // Map the analog boost poles. Match magnitude at DC, center and Nyquist.
+    // Generate a cut by reciprocating the minimum-phase boost.
+    w=2*$pi*min(hz,srate*.475)/srate; a=10^(abs(db)/40);
+    d=1/(2*q*a); r=exp(-d*w);
+    d<=1 ? p1=-2*r*cos(w*sqrt(1-d*d))
+         : p1=-(exp(w*(-d+sqrt(d*d-1)))+exp(w*(-d-sqrt(d*d-1))));
+    p2=r*r; d0=1+p1+p2; dn=1-p1+p2;
+    x=$pi/w; ny=sqrt(((1-x*x)^2+(a*x/q)^2)/((1-x*x)^2+(x/(q*a))^2));
+    n0=d0; nn=dn*ny; sum=(n0+nn)*.5; b1=(n0-nn)*.5;
+    c=cos(w); s=sin(w);
+    den=(p1+(1+p2)*c)^2+((1-p2)*s)^2;
+    disc=max(0,(a^4*den-(b1+sum*c)^2)/(s*s));
+    b0=(sum+sqrt(disc))*.5; b2=sum-b0;
+    db>0 ? section(b0,b1,b2,1,p1,p2) : section(1,p1,p2,b0,b1,b2);
+  );
+);
+function shelf(hz,db,high) local(g,dc,hf,x,m,n,t) (
+  db != 0 ? (
+    g=10^(db/20); dc=high ? 1 : g; hf=high ? g : 1;
+    x=srate/(2*hz); n=sqrt((dc*dc+hf*hf*x*x*dc/hf)/(1+x*x*dc/hf));
+    x=min(.8*srate/2,hz)/hz;
+    m=(dc*dc+hf*hf*x*x*dc/hf)/(1+x*x*dc/hf);
+    t=sqrt((m-dc*dc)/(n*n-m))/tan($pi*hz*x/srate);
+    section(dc+n*t,dc-n*t,0,1+t,1-t,0);
+  );
+);
+function cut(hz,highpass,poles) local(t,q,d) (
+  hz > 0 ? (
+    t=tan($pi*min(hz,srate*.485)/srate);
+    poles%2 ? (highpass ? section(1,-1,0,1+t,t-1,0) : section(t,t,0,1+t,t-1,0));
+    poles>=2 ? (
+      q=poles==3 ? 1 : sqrt(.5); d=t*t;
+      highpass ? section(1,-2,1,1+t/q+d,2*(d-1),1-t/q+d)
+               : section(d,2*d,d,1+t/q+d,2*(d-1),1-t/q+d);
+    );
+  );
+);
+function process_stereo(bank,l,r) local(p,yl,yr) (
+  p=bank+1;
+  loop(bank[0],
+    yl=p[0]*l+p[5]; yr=p[0]*r+p[6];
+    p[5]=p[1]*l-p[3]*yl+p[7]; p[6]=p[1]*r-p[3]*yr+p[8];
+    p[7]=p[2]*l-p[4]*yl; p[8]=p[2]*r-p[4]*yr;
+    l=yl; r=yr; p+=9;
+  );
+  result_l=l; result_r=r;
+);
+
+
+// Reciprocal active bell. Fixed sum of numerator and denominator damping
+// terms models a complementary boost/cut pot around a tuned feedback path.
+function midband(freq,gain) local(a) (
+  a=10^(gain/40);
+  bell(freq,gain,1.1*(a+1/a)*.5);
+);
+function setup(bank) (
+  write_bank=bank;memset(bank,0,64);
+  slider14>.5 ? cut(80,1,2);
+  slider5>.5 ? (
+    shelf(slider13>.5 ? 120 : 60,slider12,0);
+    midband(slider11,slider10);
+    midband(slider9,slider8);
+    shelf(slider7>.5 ? 8000 : 12000,slider6,1);
+  );
+);
+dt=$pi*20/srate;
+ref=10^(-29/20);
+secondary=10^(19.7/20);
+ceiling=10^(2/20);
+hf=min(.05,.017*(srate/48000)^2);
+smooth=1-exp(-1/(.005*srate));
+fade_step=1/(.008*srate);
+active=64;nextbank=128;fade=1;fresh=1;
+wet=slider1;mic=slider2;linegain=10^(slider3/20);
+gang=10^((slider4-19.7)/40);
+@slider
+linegoal=10^(slider3/20);
+ganggoal=10^((slider4-19.7)/40);
+slider5!=eqon || slider6!=highgain || slider7!=highsel || slider8!=hmg || slider9!=hmf ||
+slider10!=lmg || slider11!=lmf || slider12!=lowgain || slider13!=lowsel || slider14!=hpon ? (
+  eqon=slider5;highgain=slider6;highsel=slider7;hmg=slider8;hmf=slider9;
+  lmg=slider10;lmf=slider11;lowgain=slider12;lowsel=slider13;hpon=slider14;
+  dirty=1;
+);
+@block
+fresh ? (
+  setup(active);fresh=0;dirty=0;
+  wet=slider1;mic=slider2;linegain=linegoal;gang=ganggoal;
+);
+@sample
+dirty && fade>=1 ? (
+  setup(nextbank);fade=0;dirty=0;
+);
+wet+=(slider1-wet)*smooth;mic+=(slider2-mic)*smooth;
+linegain+=(linegoal-linegain)*smooth;gang+=(ganggoal-gang)*smooth;
+wet>.00000001 ? (
+  mic>.00000001 ? (
+    // Passive attenuation below transformer gain, then shared amplifier gain.
+    ml=-micL.stage(-coreL.primary(spl0)*secondary*gang)*gang;
+    mr=-micR.stage(-coreR.primary(spl1)*secondary*gang)*gang;
+  ) : (ml=0;mr=0;);
+  vl=ampL.amplifier(outL.stage(spl0*linegain*(1-mic)+ml*mic));
+  vr=ampR.amplifier(outR.stage(spl1*linegain*(1-mic)+mr*mic));
+  spl0+=wet*(vl-spl0);spl1+=wet*(vr-spl1);
+);
+process_stereo(active,spl0,spl1);
+fade<1 ? (
+  oldl=result_l;oldr=result_r;
+  process_stereo(nextbank,spl0,spl1);
+  result_l=oldl+fade*(result_l-oldl);result_r=oldr+fade*(result_r-oldr);
+  fade+=fade_step;
+  fade>=1 ? (swap=active;active=nextbank;nextbank=swap;);
+);
+spl0=result_l;spl1=result_r;

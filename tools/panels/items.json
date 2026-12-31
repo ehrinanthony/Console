@@ -1,0 +1,297 @@
+[
+ {
+  "id": 9,
+  "file": "custom_comp_1176.jsfx",
+  "title": "1176"
+ },
+ {
+  "id": 10,
+  "file": "custom_comp_130.jsfx",
+  "title": "130"
+ },
+ {
+  "id": 11,
+  "file": "custom_comp_160.jsfx",
+  "title": "160"
+ },
+ {
+  "id": 12,
+  "file": "custom_comp_176.jsfx",
+  "title": "176"
+ },
+ {
+  "id": 13,
+  "file": "custom_comp_1973.jsfx",
+  "title": "1973"
+ },
+ {
+  "id": 14,
+  "file": "custom_comp_2254.jsfx",
+  "title": "2254"
+ },
+ {
+  "id": 15,
+  "file": "custom_comp_2500.jsfx",
+  "title": "2500"
+ },
+ {
+  "id": 16,
+  "file": "custom_comp_33609___C.jsfx",
+  "title": "33609 / C"
+ },
+ {
+  "id": 17,
+  "file": "custom_comp_4000.jsfx",
+  "title": "4000"
+ },
+ {
+  "id": 18,
+  "file": "custom_comp_670.jsfx",
+  "title": "670"
+ },
+ {
+  "id": 89,
+  "file": "custom_comp_737.jsfx",
+  "title": "737 Compressor"
+ },
+ {
+  "id": 19,
+  "file": "custom_comp_9146.jsfx",
+  "title": "9146"
+ },
+ {
+  "id": 20,
+  "file": "custom_comp_Abbey.jsfx",
+  "title": "Abbey"
+ },
+ {
+  "id": 21,
+  "file": "custom_comp_Alpha.jsfx",
+  "title": "Alpha"
+ },
+ {
+  "id": 22,
+  "file": "custom_comp_CL_1B.jsfx",
+  "title": "CL 1B"
+ },
+ {
+  "id": 95,
+  "file": "custom_comp_Compactor.jsfx",
+  "title": "Compactor"
+ },
+ {
+  "id": 23,
+  "file": "custom_comp_G-Bus.jsfx",
+  "title": "G-Bus"
+ },
+ {
+  "id": 24,
+  "file": "custom_comp_LA-2A.jsfx",
+  "title": "LA-2A"
+ },
+ {
+  "id": 25,
+  "file": "custom_comp_Shadow.jsfx",
+  "title": "Shadow"
+ },
+ {
+  "id": 26,
+  "file": "custom_comp_SMC_2BM.jsfx",
+  "title": "SMC 2BM"
+ },
+ {
+  "id": 27,
+  "file": "custom_comp_Stressor.jsfx",
+  "title": "Stressor"
+ },
+ {
+  "id": 28,
+  "file": "custom_comp_TG12413.jsfx",
+  "title": "TG12413"
+ },
+ {
+  "id": 29,
+  "file": "custom_comp_Variable_Mu.jsfx",
+  "title": "Vari-Mu"
+ },
+ {
+  "id": 30,
+  "file": "custom_eq_1073.jsfx",
+  "title": "1073"
+ },
+ {
+  "id": 31,
+  "file": "custom_eq_550.jsfx",
+  "title": "550"
+ },
+ {
+  "id": 33,
+  "file": "custom_eq_610-A.jsfx",
+  "title": "610-A"
+ },
+ {
+  "id": 90,
+  "file": "custom_eq_737.jsfx",
+  "title": "737 EQ"
+ },
+ {
+  "id": 34,
+  "file": "custom_eq_A-Range.jsfx",
+  "title": "A-Range"
+ },
+ {
+  "id": 35,
+  "file": "custom_eq_Abbey.jsfx",
+  "title": "Abbey"
+ },
+ {
+  "id": 36,
+  "file": "custom_eq_ATB.jsfx",
+  "title": "ATB"
+ },
+ {
+  "id": 37,
+  "file": "custom_eq_Black.jsfx",
+  "title": "Black"
+ },
+ {
+  "id": 38,
+  "file": "custom_eq_Brown.jsfx",
+  "title": "Brown"
+ },
+ {
+  "id": 39,
+  "file": "custom_eq_EQP-1A.jsfx",
+  "title": "EQP-1A"
+ },
+ {
+  "id": 40,
+  "file": "custom_eq_Exciter.jsfx",
+  "title": "Exciter"
+ },
+ {
+  "id": 41,
+  "file": "custom_eq_ISA_110.jsfx",
+  "title": "ISA 110"
+ },
+ {
+  "id": 42,
+  "file": "custom_eq_Pink.jsfx",
+  "title": "Pink"
+ },
+ {
+  "id": 88,
+  "file": "custom_filters_737.jsfx",
+  "title": "737 Filters"
+ },
+ {
+  "id": 43,
+  "file": "custom_filters_80.jsfx",
+  "title": "1073"
+ },
+ {
+  "id": 44,
+  "file": "custom_filters_A-Range.jsfx",
+  "title": "A-Range"
+ },
+ {
+  "id": 94,
+  "file": "custom_filters_Abbey.jsfx",
+  "title": "Abbey Filters"
+ },
+ {
+  "id": 45,
+  "file": "custom_filters_Black.jsfx",
+  "title": "Black"
+ },
+ {
+  "id": 46,
+  "file": "custom_filters_Brown.jsfx",
+  "title": "Brown"
+ },
+ {
+  "id": 47,
+  "file": "custom_filters_Gate_Exp.jsfx",
+  "title": "Gate/Exp"
+ },
+ {
+  "id": 48,
+  "file": "custom_filters_ISA.jsfx",
+  "title": "ISA"
+ },
+ {
+  "id": 49,
+  "file": "custom_filters_Pink.jsfx",
+  "title": "Pink"
+ },
+ {
+  "id": 50,
+  "file": "custom_gain_2448.jsfx",
+  "title": "2448"
+ },
+ {
+  "id": 51,
+  "file": "custom_gain_610.jsfx",
+  "title": "610"
+ },
+ {
+  "id": 87,
+  "file": "custom_gain_737.jsfx",
+  "title": "737 Gain"
+ },
+ {
+  "id": 91,
+  "file": "custom_gain_737_Output.jsfx",
+  "title": "737 Output"
+ },
+ {
+  "id": 52,
+  "file": "custom_gain_80.jsfx",
+  "title": "1073"
+ },
+ {
+  "id": 53,
+  "file": "custom_gain_A-Range.jsfx",
+  "title": "A-Range"
+ },
+ {
+  "id": 54,
+  "file": "custom_gain_Abbey.jsfx",
+  "title": "Abbey"
+ },
+ {
+  "id": 92,
+  "file": "custom_gain_ATB.jsfx",
+  "title": "ATB Gain"
+ },
+ {
+  "id": 55,
+  "file": "custom_gain_ISA.jsfx",
+  "title": "ISA"
+ },
+ {
+  "id": 56,
+  "file": "custom_gain_Jensen.jsfx",
+  "title": "Jensen"
+ },
+ {
+  "id": 100,
+  "file": "custom_eq_BAX.jsfx",
+  "title": "BAX"
+ },
+ {
+  "id": 101,
+  "file": "custom_eq_560.jsfx",
+  "title": "560"
+ },
+ {
+  "id": 102,
+  "file": "custom_eq_UV.jsfx",
+  "title": "UV"
+ },
+ {
+  "id": 103,
+  "file": "custom_eq_nvelope.jsfx",
+  "title": "nvelope"
+ }
+]

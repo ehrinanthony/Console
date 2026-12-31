@@ -1,0 +1,63 @@
+desc:Console Preamp - Transformer Saturation
+slider1:0<0,100,1>-Low (%)
+slider2:0<0,100,1>-High (%)
+slider3:0<0,100,1>-Harmonics (%)
+slider4:0<0,1,1{Off,On}>-Z-Drive
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+// Shadow transformer_saturation.h and CharacterCompressor::color.
+// Stable log(cosh) and antiderivative of the nonlinear residual.
+function primitive(x,bias,offset,scale) local(u) (
+  u=abs(1.6*x+bias);
+  (u+log(1+exp(-2*u))-offset*x*1.6)/(2.56*scale)-.5*x*x;
+);
+function residual(x,last,bias,offset,scale) local(mid) (
+  abs(x-last)>0.00001 ?
+    (primitive(x,bias,offset,scale)-primitive(last,bias,offset,scale))/(x-last) :
+    (mid=(x+last)*.5; (2/(1+exp(-2*(1.6*mid+bias)))-1-offset)/(1.6*scale)-mid);
+);
+function color(x,mix) instance(last,prior,dc) local(n) (
+  n=(mix<1 ? (1-mix)*residual(x,last,.45,bias0,scale0) : 0)
+    +(mix>0 ? mix*residual(x,last,0,0,1) : 0);
+  last=x; dc=n-prior+pole*dc; prior=n; x+dc;
+);
+function process(x) instance(lo,lp,blue,red,full,zener) local(hi,y) (
+  lo+=low*(x-lo); lp+=high*(x-lp); hi=x-lp;
+  y=x+bl*(blue.color(lo*bd,0)/bd-lo)+rd*(red.color(hi*rdv,1)/rdv-hi);
+  y+=harm*(full.color(y*drive,.7*rd)/drive-y);
+  y+z*(zener.color(y*3.5,1)/3.5-y);
+);
+low=1-exp(-2*$pi*240/srate); high=1-exp(-2*$pi*2600/srate);
+pole=exp(-2*$pi*8/srate); bias0=2/(1+exp(-.9))-1; scale0=1-bias0*bias0;
+smooth=1-exp(-200/srate);
+@sample
+ui_inpk=max(ui_inpk,max(abs(spl0),abs(spl1)));
+bl+=smooth*(slider1*.01-bl); rd+=smooth*(slider2*.01-rd);
+harm+=smooth*(slider3*.01-harm); z+=smooth*(slider4-z);
+bd=1+5*bl; rdv=1+5*rd; drive=1+7*harm;
+spl0=l.process(spl0); spl1=r.process(spl1);
+ui_outpk=max(ui_outpk,max(abs(spl0),abs(spl1)));
+(ui_count+=1)>=srate*.002 ? (
+ ui_pos[0]=ui_inpk;ui_pos[512]=ui_outpk;ui_pos=(ui_pos+1)%408;ui_count=ui_inpk=ui_outpk=0;
+);
+
+@gfx 900 422
+ui_start(900,422,"Transformer Saturation",0xdf8245);
+box(18,54,864,174,0x16191d);
+ui_i=0;loop(9,stroke(42+102*ui_i,89,42+102*ui_i,211,ui_grid);ui_i+=1;);
+ui_i=0;loop(5,stroke(42,90+30*ui_i,858,90+30*ui_i,ui_grid);ui_i+=1;);
+label(32,60,90,24,"Input",1,ui_dim);label(120,60,90,24,"Output",1,ui_accent);
+ui_i=0;ui_p=ui_pos;
+loop(408,
+ ui_a=min(60,ui_p[0]*60);ui_b=min(60,ui_p[512]*60);
+ box(42+2*ui_i,150-ui_a,2,2*ui_a,0x858990);
+ box(42+2*ui_i,150-ui_b,2,2*ui_b,ui_accent);
+ ui_p=(ui_p+1)%408;ui_i+=1;
+);
+key(680,306,172,42,"Z-Drive",slider4) ? put(4,1-slider4);
+dial(1,130,328,45,"Low","%.0f%%",0,100,1,0,0);
+dial(2,340,328,45,"High","%.0f%%",0,100,1,0,0);
+dial(3,550,328,45,"Harmonics","%.0f%%",0,100,1,0,0);
+ui_end();

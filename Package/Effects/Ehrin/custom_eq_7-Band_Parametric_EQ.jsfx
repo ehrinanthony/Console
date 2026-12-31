@@ -1,0 +1,170 @@
+desc:Console EQ - 7-Band Parametric EQ
+options:maxmem=32768
+slider1:80<20,20000,1>-Band 1 Frequency (Hz)
+slider2:0<-24,24,0.1>-Band 1 Gain (dB)
+slider3:1<0.2,18,0.01>-Band 1 Q
+slider4:0<0,5,1{Bell,High Pass,Low Pass,Low Shelf,High Shelf,Notch}>-Band 1 Type
+slider5:1<0,1,1{Out,In}>-Band 1 Enabled
+slider6:180<20,20000,1>-Band 2 Frequency (Hz)
+slider7:0<-24,24,0.1>-Band 2 Gain (dB)
+slider8:1<0.2,18,0.01>-Band 2 Q
+slider9:0<0,5,1{Bell,High Pass,Low Pass,Low Shelf,High Shelf,Notch}>-Band 2 Type
+slider10:1<0,1,1{Out,In}>-Band 2 Enabled
+slider11:400<20,20000,1>-Band 3 Frequency (Hz)
+slider12:0<-24,24,0.1>-Band 3 Gain (dB)
+slider13:1<0.2,18,0.01>-Band 3 Q
+slider14:0<0,5,1{Bell,High Pass,Low Pass,Low Shelf,High Shelf,Notch}>-Band 3 Type
+slider15:1<0,1,1{Out,In}>-Band 3 Enabled
+slider16:1000<20,20000,1>-Band 4 Frequency (Hz)
+slider17:0<-24,24,0.1>-Band 4 Gain (dB)
+slider18:1<0.2,18,0.01>-Band 4 Q
+slider19:0<0,5,1{Bell,High Pass,Low Pass,Low Shelf,High Shelf,Notch}>-Band 4 Type
+slider20:1<0,1,1{Out,In}>-Band 4 Enabled
+slider21:2500<20,20000,1>-Band 5 Frequency (Hz)
+slider22:0<-24,24,0.1>-Band 5 Gain (dB)
+slider23:1<0.2,18,0.01>-Band 5 Q
+slider24:0<0,5,1{Bell,High Pass,Low Pass,Low Shelf,High Shelf,Notch}>-Band 5 Type
+slider25:1<0,1,1{Out,In}>-Band 5 Enabled
+slider26:6000<20,20000,1>-Band 6 Frequency (Hz)
+slider27:0<-24,24,0.1>-Band 6 Gain (dB)
+slider28:1<0.2,18,0.01>-Band 6 Q
+slider29:0<0,5,1{Bell,High Pass,Low Pass,Low Shelf,High Shelf,Notch}>-Band 6 Type
+slider30:1<0,1,1{Out,In}>-Band 6 Enabled
+slider31:12000<20,20000,1>-Band 7 Frequency (Hz)
+slider32:0<-24,24,0.1>-Band 7 Gain (dB)
+slider33:1<0.2,18,0.01>-Band 7 Q
+slider34:0<0,5,1{Bell,High Pass,Low Pass,Low Shelf,High Shelf,Notch}>-Band 7 Type
+slider35:1<0,1,1{Out,In}>-Band 7 Enabled
+slider36:0<-24,24,0.1>-Output (dB)
+slider37:1<0,1,1{Off,On}>-Spectrum
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+// Each band occupies 32 words. 0..4 coefficients, 5..6 flags,
+// 7..14 stereo delay lines for two cascaded sections.
+function coeff(p,b,c,d,e,f,g) (
+  p[0]=b/e; p[1]=c/e; p[2]=d/e; p[3]=f/e; p[4]=g/e;
+);
+function design(i) local(n,p,w,c,a,h,t,k) (
+  n=i*5+1; p=i*32; k=slider(n+3);
+  w=2*$pi*min(slider(n),srate*.45)/srate;
+  c=cos(w); h=sin(w)/(2*slider(n+2)); a=10^(slider(n+1)/40); t=2*sqrt(a)*h;
+  p[5]!=k || p[6]!=slider(n+4) ? memset(p+7,0,8);
+  p[5]=k; p[6]=slider(n+4);
+  k==1 ? coeff(p,(1+c)/2,-1-c,(1+c)/2,1+h,-2*c,1-h) :
+  k==2 ? coeff(p,(1-c)/2,1-c,(1-c)/2,1+h,-2*c,1-h) :
+  k==3 ? coeff(p,a*(a+1-(a-1)*c+t),2*a*(a-1-(a+1)*c),a*(a+1-(a-1)*c-t),a+1+(a-1)*c+t,-2*(a-1+(a+1)*c),a+1+(a-1)*c-t) :
+  k==4 ? coeff(p,a*(a+1+(a-1)*c+t),-2*a*(a-1+(a+1)*c),a*(a+1+(a-1)*c-t),a+1-(a-1)*c+t,2*(a-1-(a+1)*c),a+1-(a-1)*c-t) :
+  k==5 ? coeff(p,1,-2*c,1,1+h,-2*c,1-h) :
+  coeff(p,1+h*a,-2*c,1-h*a,1+h/a,-2*c,1-h/a);
+);
+function stage(p,z,x) local(y) (
+  y=p[0]*x+z[0]; z[0]=p[1]*x-p[3]*y+z[1]; z[1]=p[2]*x-p[4]*y; y;
+);
+// Build a compact audio list outside the sample loop. A previously
+// active band retains its history when gain returns to zero.
+function design_all() local(i,p,k) (
+  i=used=0;
+  loop(7,
+    design(i);p=i*32;k=p[5];
+    !p[6] ? p[15]=0 : (
+      k==1 || k==2 || k==5 || slider(5*i+2)!==0 ? p[15]=1;
+      p[15] ? (256[used]=p;used+=1;);
+    );
+    i+=1;
+  );
+);
+ring=1024; buf=8192;
+@slider
+design_all();
+trim=10^(slider36/20);
+@block
+// Keep coefficient changes on the audio thread when the graph is dragged.
+ui_dirty ? (ui_dirty=0; design_all(););
+@sample
+slider37 ? (ring[pos]=(spl0+spl1)*.5; pos=(pos+1)%4096;);
+band_index=0;
+loop(used,
+    p=256[band_index];band_index+=1;
+    spl0=stage(p,p+7,spl0); spl1=stage(p,p+9,spl1);
+    p[5]==1 || p[5]==2 ? (
+      spl0=stage(p,p+11,spl0); spl1=stage(p,p+13,spl1);
+    );
+);
+spl0*=trim; spl1*=trim;
+@gfx 900 522
+function eqx(hz)(47+824*log(hz/20)/log(1000););
+function eqy(db)(170-4.1*max(-24,min(24,db)););
+function response(freq) local(w,c,s,c2,s2,j,p,nr,ni,dr,di,sum) (
+  w=2*$pi*freq/srate; c=cos(w); s=sin(w); c2=cos(2*w); s2=sin(2*w);
+  p=0; sum=slider36;
+  loop(7,
+    p[6] ? (
+      nr=p[0]+p[1]*c+p[2]*c2; ni=p[1]*s+p[2]*s2;
+      dr=1+p[3]*c+p[4]*c2; di=p[3]*s+p[4]*s2;
+      sum+=(p[5]==1 || p[5]==2 ? 20 : 10)*log10(max(0.00000000000000000001,(nr*nr+ni*ni)/max(0.000000000000000000000000000001,dr*dr+di*di)));
+    );
+    p+=32;
+  ); sum;
+);
+
+ui_start(900,522,"7-Band Parametric EQ",0xa87ad4);
+box(12,51,876,251,0x14181c);
+slider37 ? (
+ jv=0;startv=pos;
+ loop(4096,buf[jv]=ring[(startv+jv)%4096]*(.5-.5*cos(2*$pi*jv/4096));jv+=1;);
+ fft_real(buf,4096);fft_permute(buf,2048);
+ jv=1;prevx=47;
+ loop(2047,
+  fv=jv*srate/4096;
+  fv>=20 && fv<=20000 ? (
+   xv=eqx(fv);
+   dv=10*log10(max(.000000000001,(buf[2*jv]^2+buf[2*jv+1]^2)/4194304));
+   hv=max(0,min(197,197*(1+dv/90)));
+   box(prevx,269-hv,max(1,xv-prevx),hv,0x244858);prevx=xv;
+  );jv+=1;
+ );
+);
+jv=-24;loop(9,
+ yv=eqy(jv);stroke(47,yv,871,yv,jv==0 ? 0x78808b : ui_grid);
+ sprintf(#db,"%d",jv);label(13,yv-10,32,20,#db,4,ui_dim);jv+=6;
+);
+fv=20;loop(10,
+ xv=eqx(fv);stroke(xv,71,xv,269,ui_grid);
+ fv>=1000 ? sprintf(#fq,"%gk",fv/1000) : sprintf(#fq,"%d",fv);
+ label(xv-16,274,32,23,#fq,4,ui_text);
+ fv*=fv==20 || fv==200 || fv==2000 ? 2.5 : 2;
+);
+xv=47;loop(413,
+ yv=eqy(response(20*1000^((xv-47)/824)));
+ xv>47 ? (stroke(xv-2,lasty,xv,yv,0x71dfc1);stroke(xv-2,lasty+1,xv,yv+1,0x71dfc1););
+ lasty=yv;xv+=2;
+);
+!eqband ? eqband=4;
+jv=1;best=196;loop(7,
+ nv=(jv-1)*5+1;xv=eqx(slider(nv));yv=eqy(slider(nv+1));
+ distv=(ux-xv)^2+(uy-yv)^2;
+ ui_click && distv<best ? (eqband=jv;ui_drag=100+nv;best=distv;);
+ eqband==jv ? dot(xv,yv,13,ui_yellow);
+ dot(xv,yv,10,slider(nv+4) ? ui_accent : 0x71747a);
+ sprintf(#id,"%d",jv);label(xv-10,yv-11,20,22,#id,1,0x151619);
+ sprintf(#band,"Band %d",jv);
+ key(13+(jv-1)*125,312,121,35,#band,eqband==jv) ? eqband=jv;
+ jv+=1;
+);
+ui_drag>100 ? (
+ nv=ui_drag-100;
+ put(nv,max(20,min(20000,floor(.5+20*1000^((ux-47)/824)))));
+ put(nv+1,max(-24,min(24,floor(.5+10*(170-uy)/4.1)/10)));
+);
+nv=1+(eqband-1)*5;
+dial(nv,96,435,41,"Frequency","%d Hz",20,20000,1,1,eqband==1 ? 80 : eqband==2 ? 180 : eqband==3 ? 400 : eqband==4 ? 1000 : eqband==5 ? 2500 : eqband==6 ? 6000 : 12000);
+dial(nv+1,253,435,41,"Gain","%+.1f dB",-24,24,.1,0,0);
+dial(nv+2,410,435,41,"Q","%.2f",.2,18,.01,1,1);
+dial(36,567,435,41,"Output","%+.1f dB",-24,24,.1,0,0);
+tv=slider(nv+3);
+key(677,367,204,37,tv==0 ? "Bell" : tv==1 ? "High Pass" : tv==2 ? "Low Pass" : tv==3 ? "Low Shelf" : tv==4 ? "High Shelf" : "Notch",1) ? put(nv+3,(tv+1)%6);
+key(677,414,204,37,"Band In",slider(nv+4)) ? put(nv+4,!slider(nv+4));
+key(677,461,204,37,"Spectrum",slider37) ? put(37,!slider37);
+ui_end();

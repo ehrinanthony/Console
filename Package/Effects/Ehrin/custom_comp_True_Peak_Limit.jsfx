@@ -1,0 +1,138 @@
+desc:Console Dynamics - True Peak Limit
+slider1:0<-24,0,0.1>-Threshold (dB)
+slider2:-0.1<-12,0,0.1>-Ceiling (dBTP)
+slider3:-14<-36,0,0.1>-Target (LUFS)
+slider4:0<0,1,1{A,B}>-Reset Meters
+slider5:-100<-100,24,0.1>-LUFS-I
+slider6:-100<-100,24,0.1>-LUFS-S
+slider7:-100<-100,24,0.1>-Held Peak (dBTP)
+slider8:0<0,60,0.1>-Reduction (dB)
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+// Shadow Channel 8-phase, 32-tap Blackman-windowed sinc detector.
+// Mirror the history to avoid wrapping within the inner product.
+function dot32(h,t) (mem_multiply_sum(h,t,32););
+function truepeak(h,l,r) local(mx,t,i) (
+ h[at]=h[at+32]=l;h[at+64]=h[at+96]=r;
+ h+=at; mx=max(abs(l),abs(r)); t=0;
+ loop(8,
+  mx=max(mx,max(abs(dot32(h,t)),abs(dot32(h+64,t))));
+  t+=32;
+ );mx;
+);
+function biq(p,x) instance(z1,z2) local(y) (
+ y=x*p[0]+z1; z1=p[1]*x-p[3]*y+z2; z2=p[2]*x-p[4]*y; y;
+);
+function loud(e)(-.691+10*log10(max(.000000000001,e)););
+function resetmeters() (
+ memset(384,0,128); memset(hist,0,24500);
+ k1.z1=k1.z2=k2.z1=k2.z2=b1.z1=b1.z2=b2.z1=b2.z2=0;
+ seen=hop=ptr=sum3=sum4=held=population=total=0;
+ integrated=shortterm=-100;
+ slider5=slider6=slider7=-100;
+);
+function accumulate(e) local(old,mean,lvl,bin,group,gate,num,power,i) (
+ old=ptr-win; old<0 ? old+=size;
+ sum3+=e-(seen>=size ? energy[ptr] : 0);
+ sum4+=e-(seen>=win ? energy[old] : 0);
+ energy[ptr]=e;ptr+=1;ptr>=size ? ptr=0;seen+=1;
+ hop+=1;hop>=interval ? (
+  hop=0;
+  shortterm=seen>=size ? max(-100,loud(sum3/size)) : -100;
+  seen>=win ? (
+   mean=max(0,sum4)/win;lvl=loud(mean);
+   lvl>=-70 ? (
+    bin=min(12000,floor((lvl+70)*100+.5)); group=floor(bin/100);
+    hist[bin]+=mean; counts[bin]+=1;
+    coarse[group]+=mean; totals[group]+=1;
+    total+=mean;population+=1;
+    // Absolute -70 LUFS and relative -10 LU gate, retaining 0.01 LU resolution.
+    gate=max(0,min(12000,ceil((loud(total/population)+60)*100)));
+    group=floor(gate/100);num=power=0;i=gate;
+    loop(min(12001,100*(group+1))-gate,power+=hist[i];num+=counts[i];i+=1;);
+    i=group+1;loop(120-group,power+=coarse[i];num+=totals[i];i+=1;);
+    integrated=num ? loud(power/num) : -100;
+   );
+  );
+ );
+);
+phase=0; loop(8,
+ sum=0;i=0;t=32*phase;
+ loop(32,
+  u=i-15.5+phase*.125;
+  v=(abs(u)<.0000000001 ? 1 : sin($pi*u)/($pi*u))*(.42-.5*cos(2*$pi*i/31)+.08*cos(4*$pi*i/31));
+  t[i]=v;sum+=v;i+=1;
+ );
+ i=0;loop(32,t[i]/=sum;i+=1;);phase+=1;
+);
+// K weighting
+shelf=520; rlb=530;
+k=tan($pi*1681.974450955533/srate);q=.7071752369554196;
+vh=10^(3.999843853973347/20);vb=vh^.4996667741545416;a=1+k/q+k*k;
+shelf[0]=(vh+vb*k/q+k*k)/a;shelf[1]=2*(k*k-vh)/a;shelf[2]=(vh-vb*k/q+k*k)/a;
+shelf[3]=2*(k*k-1)/a;shelf[4]=(1-k/q+k*k)/a;
+k=tan($pi*38.13547087602444/srate);q=.5003270373238773;a=1+k/q+k*k;
+rlb[0]=1;rlb[1]=-2;rlb[2]=1;rlb[3]=2*(k*k-1)/a;rlb[4]=(1-k/q+k*k)/a;
+latency=ceil(.005*srate)+32;
+pdc_delay=latency; pdc_bot_ch=0; pdc_top_ch=2;
+capacity=latency+36;env=1;release=1-exp(-1/(.08*srate));
+dl=600;dr=dl+latency;values=dr+latency;times=values+capacity;
+hist=times+capacity; counts=hist+12001;coarse=counts+12001;totals=coarse+121;
+energy=hist+24500;size=floor(3*srate+.5);win=floor(.4*srate+.5);interval=floor(.1*srate+.5);
+// Smooth the linked gain across the existing lookahead. Leave 32 samples
+// for the entire interpolation window before a transient reaches the output.
+attackLen=latency-32;gainHistory=energy+size;gainIndex=0;
+memset(gainHistory,1,attackLen);gainSum=attackLen;instant=1;
+resetmeters(); lastreset=slider4;
+@slider
+drive=10^(-slider1/20);ceiling=10^(slider2/20);bound=10^((slider2-.25)/20);
+@block
+ui_dirty ? (drive=10^(-slider1/20);ceiling=10^(slider2/20);bound=10^((slider2-.25)/20);ui_dirty=0;);
+lastreset!=slider4 ? (resetmeters();lastreset=slider4;);
+slider5=integrated;slider6=shortterm;slider7=20*log10(max(.00001,held));slider8=-20*log10(max(.001,env));
+@sample
+l=spl0*drive;r=spl1*drive;pk=truepeak(256,l,r);
+// Monotonic queue over the lookahead and detector history.
+while(head!=tail && values[(tail+capacity-1)%capacity]<=pk)(
+ tail=(tail+capacity-1)%capacity;
+);
+times[tail]=samplecount;values[tail]=pk;tail=(tail+1)%capacity;
+while(head!=tail && times[head]+latency+31<samplecount)(head=(head+1)%capacity;);
+goal=min(1,bound/max(.000000000001,values[head]));
+instant=min(goal,instant+release*(1-instant));
+gainSum+=instant-gainHistory[gainIndex];gainHistory[gainIndex]=instant;
+gainIndex+=1;gainIndex>=attackLen ? gainIndex=0;
+env=max(0,min(1,gainSum/attackLen));
+spl0=max(-ceiling,min(ceiling,dl[pos]*env));
+spl1=max(-ceiling,min(ceiling,dr[pos]*env));
+dl[pos]=l;dr[pos]=r;pos+=1;pos>=latency ? pos=0;
+samplecount+=1;
+a1=b1.biq(rlb,k1.biq(shelf,spl0));a2=b2.biq(rlb,k2.biq(shelf,spl1));
+accumulate(a1*a1+a2*a2);held=max(held,truepeak(384,spl0,spl1));
+at=(at+31)%32;
+@gfx 740 420
+ui_start(740,420,"True Peak Limit",0xb5c4db);
+box(18,56,704,117,0x15191d);
+jv=0;loop(3,
+ xv=20+233*jv;av=slider(5+jv);
+ label(xv,69,233,21,jv==0 ? "Integrated   /   LUFS" : jv==1 ? "Short Term   /   LUFS" : "True Peak   /   dBTP",1,ui_text);
+ av<=-99 ? strcpy(#reading,"-inf") : sprintf(#reading,"%.1f",av);
+ label(xv,98,233,43,#reading,5,jv==2 && av>slider2 ? 0xff816a : ui_accent);
+ jv>0 ? stroke(xv,69,xv,155,ui_grid);jv+=1;
+);
+slider5>-99 ? sprintf(#offset,"%+.1f LU from target",slider5-slider3) : strcpy(#offset,"Target reference");
+label(20,140,233,23,#offset,4,ui_dim);
+label(21,189,140,25,"Gain Reduction",2,ui_text);
+bar(172,195,450,12,slider8/12,ui_yellow);
+sprintf(#amount,"%.1f dB",slider8);label(626,189,95,25,#amount,2,ui_text);
+dial(1,118,313,53,"Threshold","%.1f dB",-24,0,.1,0,0);
+dial(2,311,313,53,"Ceiling","%.1f dBTP",-12,0,.1,0,-.1);
+dial(3,502,313,53,"Target","%.1f LUFS",-36,0,.1,0,-14);
+key(609,292,106,41,"Reset",0) ? put(4,!slider4);
+ui_end();

@@ -1,0 +1,70 @@
+desc:Rotary Speaker (Console Return)
+tags:modulation stereo
+slider1:2<0,10,0.01>Drive
+slider2:5<0,10,0.01>Balance
+slider3:5<0,10,0.01>Distance
+slider4:7<0,10,0.01>Width
+slider5:0<0,2,1{Slow,Stop,Fast}>Speed
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// StageAmp cabinet: a single amplifier feeds counter-rotating horn and drum.
+function low(x,k) instance(z) (z+=(x-z)*k;);
+function mic(base,phase,angle,radius,focus) local(c,path,p,i,f) (
+  c=cos(phase-angle);
+  path=sqrt(distanceSquared+radius*radius-2*distance*radius*c);
+  p=wr-max(1,path*srate/343);
+  p<0 ? p+=size;
+  i=floor(p); f=p-i;
+  (base[i]*(1-f)+base[i+1==size ? 0 : i+1]*f)*(1-focus+focus*c)*distance/path;
+);
+function cabinet(angle) (
+  2*(balance*mic(0,hp,angle,.18,.45)+(1-balance)*mic(size,dp,angle,.22,.22));
+);
+function rc(hz) (1/(1+srate/(2*$pi*hz)););
+size=ceil(.01*srate)+4;
+wr=hp=dp=0;
+horn=40/60; drum=36/60;
+accel=1-exp(-3/(srate*3.6));
+brake=1-exp(-3/(srate*2.4));
+drumK=1-exp(-3/(srate*6.5));
+driveK=1/(1+srate*.000022);
+splitK=rc(800); bassK=rc(1800); highK=rc(300); trebleK=rc(6500);
+smooth=1-exp(-100/srate);
+first=1;
+
+@slider
+gainTarget=10^(.1*slider1);
+balTarget=slider2*.1;
+distTarget=.35+.2*slider3;
+widthTarget=$pi*.0375*slider4;
+hornTarget=slider5==0 ? 40/60 : slider5==1 ? 0 : 6.2;
+drumTarget=slider5==0 ? .6 : slider5==1 ? 0 : 6.2;
+first ? (
+  gain=gainTarget; balance=balTarget; distance=distTarget; width=widthTarget;
+  first=0;
+);
+
+@sample
+gain+=(gainTarget-gain)*smooth;
+balance+=(balTarget-balance)*smooth;
+distance+=(distTarget-distance)*smooth;
+width+=(widthTarget-width)*smooth;
+horn+=(hornTarget-horn)*(hornTarget>horn ? accel : brake);
+drum+=(drumTarget-drum)*drumK;
+hp+=2*$pi*horn/srate; hp>=2*$pi ? hp-=2*$pi;
+dp-=2*$pi*drum/srate; dp<0 ? dp+=2*$pi;
+v=exp(max(-40,min(40,(spl0+spl1)*.5*gain)));
+x=amp.low(2*(v-1)/(v+1)/sqrt(gain),driveK);
+lo=split.low(x,splitK);
+hi=x-lo;
+lo=bass.low(lo,bassK);
+hi=treble.low(hi-cut.low(hi,highK),trebleK);
+distanceSquared=distance*distance;
+spl0=cabinet(-width);
+spl1=cabinet(width);
+wr[0]=hi; size[wr]=lo;
+wr+=1; wr>=size ? wr=0;

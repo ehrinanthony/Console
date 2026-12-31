@@ -1,0 +1,84 @@
+desc:Dimension Chorus (Console Return)
+tags:chorus modulation stereo
+slider1:0<0,1,1{Off,On}>Mode 2
+slider2:0<0,1,1{Off,On}>Mode 3
+slider3:0<0,1,1{Off,On}>Mode 4
+slider4:0<0,2,1{Auto,On,Off}>Mode 1
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// StageAmp Dimension stereo paths. Auto recalls projects saved before Mode 1 was explicit.
+level=0;
+function coefficient(hz) local(g) (
+  g=tan($pi*min(hz/srate,0.45));
+  g/(1+g);
+);
+function low(x,k) instance(state) local(v,y) (
+  v=(x-state)*k;
+  y=state+v;
+  state=y+v;
+  y;
+);
+function bandwidth(x) instance(p1,p2,p3) (
+  p3.low(p2.low(p1.low(x,pathK),pathK),pathK);
+);
+function voice(x,base,ms) instance(inputHP,pre,before,after,bass,post)
+  local(pos,i,f,y) (
+  x-=inputHP.low(x,inputK);
+  x=highGain*x-10*pre.low(x,preK);
+  base[wr]=before.bandwidth(x);
+  pos=wr-ms*srate*0.001;
+  pos<0 ? pos+=size;
+  i=floor(pos);
+  f=pos-i;
+  y=after.bandwidth(base[i]*(1-f)+base[i+1==size ? 0 : i+1]*f);
+  y-=bass.low(y,wetK);
+  y/highGain+(1/lowGain-1/highGain)*post.low(y,postK);
+);
+levelStep=250/srate;
+size=ceil(srate*0.012)+2;
+wr=phase=lfo=0;
+speed=0.1043;
+excursion=0.6;
+smooth=1-0.998^(48000/srate);
+slew=1-0.99^(48000/srate);
+lowGain=100/47;
+highGain=lowGain+10;
+pathK=coefficient(9000);
+inputK=coefficient(1/(2*$pi*1010000*0.000000047));
+preK=coefficient(1/(2*$pi*10000*0.0000000047));
+wetK=coefficient(1/(2*$pi*47000*0.000000018));
+postK=coefficient(1/(2*$pi*57000*0.0000000047));
+
+@slider
+conductance=1/(slider2>=0.5 ? 330000 : 510000);
+slider3>=0.5 ? conductance+=1/82000;
+targetSpeed=conductance/(4*0.0000047);
+targetDepth=slider1>=0.5 ? 1 : 0.6;
+slider2>=0.5 ? targetDepth*=1+55/470;
+slider3>=0.5 ? targetDepth*=1+55/220;
+
+other=slider1>=0.5 || slider2>=0.5 || slider3>=0.5;
+base=slider4==1 || (slider4==0 && !other);
+active=base || other;
+// Blend the slower base timing and shallower excursion into stacked modes.
+base && other ? (
+  targetSpeed=(targetSpeed+1/(4*0.0000047*510000))*0.5;
+  targetDepth=(targetDepth+0.6)*0.5;
+);
+
+@sample
+level+=max(-levelStep,min(levelStep,active-level));
+speed+=(targetSpeed-speed)*smooth;
+excursion+=(targetDepth-excursion)*smooth;
+phase+=speed/srate;
+phase>=1 ? phase-=1;
+lfo+=(1-4*abs(phase-0.5)-lfo)*slew;
+offset=excursion*lfo;
+spl0=left.voice(spl0,0,8+offset)*level;
+spl1=right.voice(spl1,size,8-offset)*level;
+wr+=1;
+wr>=size ? wr=0;

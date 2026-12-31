@@ -1,0 +1,37 @@
+desc:Console Filters - Mid/Side
+slider1:0<-12,12,0.1>-Mid (dB)
+slider2:0<-12,12,0.1>-Side (dB)
+slider3:0<0,126,1>-Console detector pair offset
+slider4:-96<-96,24,0.1>-Mid RMS (dB)
+slider5:-96<-96,24,0.1>-Side RMS (dB)
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+pole=exp(-1/(.15*srate));
+@slider
+mg=10^(slider1/20); sg=10^(slider2/20);
+@block
+ui_dirty ? (mg=10^(slider1/20);sg=10^(slider2/20);ui_dirty=0;);
+slider4=max(-96,10*log10(max(.0000000001,mm)));
+slider5=max(-96,10*log10(max(.0000000001,ss)));
+@sample
+pair=slider3;
+mid=.5*(spl0+spl1)*mg; side=.5*(spl0-spl1)*sg;
+mm=pole*mm+(1-pole)*mid*mid; ss=pole*ss+(1-pole)*side*side;
+pair>=2 && pair+1<num_ch ? (
+ spl(pair)=mid+side; spl(pair+1)=mid-side;
+) : pair==0 ? (spl0=mid+side; spl1=mid-side;);
+@gfx 620 370
+ui_start(620,370,"Mid/Side",0xf4a777);
+box(18,55,584,112,0x15191d);
+jv=0;loop(2,
+ yv=69+43*jv;
+ label(25,yv,69,26,jv ? "Side" : "Mid",2,ui_text);
+ av=slider(4+jv);bar(104,yv+7,380,13,(av+60)/60,ui_accent);
+ av<=-95 ? strcpy(#ms,"-inf") : sprintf(#ms,"%.1f dB",av);
+ label(493,yv,100,26,#ms,2,ui_text);jv+=1;
+);
+dial(1,169,262,57,"Mid","%+.1f dB",-12,12,.1,0,0);
+dial(2,451,262,57,"Side","%+.1f dB",-12,12,.1,0,0);
+ui_end();

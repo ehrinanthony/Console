@@ -6,7 +6,7 @@ sys.path[:0]=[str(root/'research/libs'),str(root/'research/classic-consoles')]
 import numpy as np
 from offline_host import compile_host
 from verify_audio import Host,Effect
-out=root/'tests/processing-layout/offline';out.mkdir(parents=True,exist_ok=True)
+out=root/'.cache/processing-layout/offline';out.mkdir(parents=True,exist_ok=True)
 fx=out/'effects';fx.mkdir(exist_ok=True)
 base=root/'research/processing-layout-baseline/Effects'
 new=root/'Package/Effects'

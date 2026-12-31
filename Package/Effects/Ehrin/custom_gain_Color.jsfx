@@ -1,0 +1,35 @@
+desc:Console Saturation - Color
+slider1:0<0,60,0.1>-Drive (dB)
+slider2:0<-60,12,0.1>-Output (dB)
+slider3:1<0,1,1{Off,On}>-Auto Gain
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+import console_saturation.jsfx-inc
+@init
+// Keep DC filter memory in compensated units so lowering Drive cannot amplify old bias.
+function preamp(x) instance(last,prior,dc) local(v,n) (
+ v=x*drive;
+ n=residual(v,last,.45,bias0,scale0)*out;
+ last=v;dc=n-prior+pole*dc;prior=n;
+ v*out+dc;
+);
+// Smooth in dB so the automatic trim follows even a large change in Drive.
+driveDB=slider1;trimDB=slider2-slider3*slider1;
+@sample
+driveDB+=smooth*(slider1-driveDB);
+trimDB+=smooth*(slider2-slider3*slider1-trimDB);
+drive=10^(driveDB/20);out=10^(trimDB/20);
+il.measure(spl0);ir.measure(spl1);
+spl0=cl.preamp(spl0);
+spl1=cr.preamp(spl1);
+ol.measure(spl0);orr.measure(spl1);
+@gfx 900 422
+ui_start(900,422,"Color",0xd75874);
+pair(18,426,"Input",il.power,ir.power);
+pair(456,426,"Output",ol.power,orr.power);
+ui_accent=0xac3051;ui_pointer=0xffffff;
+dial(1,220,314,55,"Drive","%+.1f dB",0,60,.1,0,0);
+dial(2,680,314,55,"Output","%+.1f dB",-60,12,.1,0,0);
+key(367,292,166,42,"Auto Gain",slider3) ? put(3,1-slider3);
+ui_end();

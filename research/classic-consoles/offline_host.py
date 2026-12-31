@@ -13,7 +13,7 @@ from build_eq import FX
 TOKEN = re.compile(r'\s*(\d*\.\d+|\d+|\$?\w+(?:\.\w+)?|[!<>=+*/-]=|&&|\|\||.)',re.I)
 PREC = {s:n for n,ss in enumerate([
     ["=","+=","-=","*=","/="], ["?"], ["||"], ["&&"], ["==","!="],
-    ["<",">","<=",">="], ["+","-"], ["*","/","%"], ["^"]],1) for s in ss}
+    ["<",">","<=",">="], ["+","-"], ["*","/","%","&"], ["^"]],1) for s in ss}
 
 
 class Reader:
@@ -97,6 +97,7 @@ class Reader:
                 value=f"dot(mem+(int)({args[0]}),mem+(int)({args[1]}),(int)({args[2]}))"
             elif name=="mem_set_values":
                 value="("+",".join(f"mem[(int)({args[0]})+{i}]={a}" for i,a in enumerate(args[1:]))+",0.)"
+            elif name=="memcpy": value=f"copy_words(mem+(int)({args[0]}),mem+(int)({args[1]}),(int)({args[2]}))"
             elif name=="memset": value=f"fill(mem+(int)({args[0]}),(int)({args[2]}),{args[1]})"
             else:
                 if "." in name:
@@ -121,6 +122,7 @@ class Reader:
             else:
                 rhs=self.expr(rank+(0 if rank in (1,9) else 1))
                 if op=="^": value=f"pow({value},{rhs})"
+                elif op=="&": value=f"((double)((int)({value}) & (int)({rhs})))"
                 elif op=="%": value=f"fmod({value},{rhs})"
                 else: value=f"({value}{op}{rhs})"
         return value
@@ -134,20 +136,22 @@ class Reader:
         return self.compound(values) if len(values)>1 else values[0]
 
 
-def compile_host(temp,zig,effects=FX):
+def compile_host(temp,zig,effects=FX,words=8192):
     temp=Path(temp)
     src=['extern "C" { double sin(double),cos(double),tan(double),sqrt(double),fabs(double),'
-         'exp(double),ceil(double),floor(double),log10(double),pow(double,double),fmod(double,double),'
+         'exp(double),ceil(double),floor(double),log(double),log10(double),pow(double,double),fmod(double,double),'
          'fmin(double,double),fmax(double,double); void *calloc(unsigned long long,unsigned long long);'
          'void free(void*); } static double fill(double*p,int n,double v){while(n-->0)*p++=v;return 0.;}']
+    src.append("static double copy_words(double*d,double*s,int n){if(d<s){for(int i=0;i<n;i++)d[i]=s[i];}else{while(n>0){--n;d[n]=s[n];}}return 0.;}")
     src.append("static double dot(double*a,double*b,int n){double s=0;for(int i=0;i<n;i++)s+=a[i]*b[i];return s;}")
-    init_cases=[]; run_cases=[]; set_cases=[]; del_cases=[]
+    init_cases=[]; run_cases=[]; side_cases=[]; set_cases=[]; del_cases=[]
     files=sorted(effects.glob("*.jsfx"))
     for i,path in enumerate(files):
-        raw=path.read_text()
+        # The numeric host only runs DSP sections. Editor-only imports have no audio state.
+        raw=path.read_text(encoding='utf-8-sig').split('@gfx',1)[0].split('// Console standalone editor (tools/fx_windows.py)',1)[0]
         blocks=re.split(r'^@(\w+)\s*\n',raw,flags=re.M)
         defaults=re.findall(r'^slider(\d+):([^<]+)<',blocks[0],re.M)
-        fields={"srate","spl0","spl1"}; prefixes=set(); methods=[]
+        fields={"srate","spl0","spl1","num_ch"}; prefixes=set(); methods=[]
         for label,block in zip(blocks[1::2],blocks[2::2]):
             reader=Reader(block); statements=reader.series("")
             fields.update(reader.globals); prefixes.update(reader.prefixes)
@@ -156,12 +160,16 @@ def compile_host(temp,zig,effects=FX):
         fields.update("slider"+n for n,_ in defaults)
         slider_set="switch(n){"+ "".join(f"case {n}: slider{n}=v;break;" for n,_ in defaults)+"}slider();"
         typ=f"Effect{i}"
-        src.append("struct "+typ+"{double mem[8192]={};")
+        src.append("struct "+typ+"{double mem["+str(words)+"]={};")
         src.extend(f"double {v}=0;" for v in sorted(fields))
         src.extend(f"double inst_{v}[8]={{}};" for v in prefixes)
+        src.append("double pins[128]={};double& spl(int n){return pins[n];}")
         src.extend(methods)
-        src.append("void start(double sr){srate=sr;"+ "".join(f"slider{n}={v};" for n,v in defaults)+"init();slider();}")
+        src.append("void start(double sr){srate=sr;num_ch=2;"+ "".join(f"slider{n}={v};" for n,v in defaults)+"init();slider();}")
         src.append("void set(int n,double v){"+slider_set+"}")
+        src.append("void render_side(double*l,double*r,double*a,double*b,int n){num_ch=4;"+("block();" if "block" in blocks[1::2] else "")+
+                   "for(int j=0;j<n;j++){spl0=l[j];spl1=r[j];pins[2]=a[j];pins[3]=b[j];sample();l[j]=spl0;r[j]=spl1;a[j]=pins[2];b[j]=pins[3];}}")
+        side_cases.append(f"case {i}:(({typ}*)p)->render_side(l,r,a,b,n);break;")
         src.append("void render(double* l,double* r,int n){"+("block();" if "block" in blocks[1::2] else "")+
                    "for(int j=0;j<n;j++){spl0=l[j];spl1=r[j];sample();l[j]=spl0;r[j]=spl1;}}};")
         init_cases.append(f"case {i}:{{auto*p=({typ}*)calloc(1,sizeof({typ}));p->start(sr);return p;}}")
@@ -170,6 +178,7 @@ def compile_host(temp,zig,effects=FX):
         del_cases.append(f"case {i}:free(p);break;")
     src.extend('extern "C" __declspec(dllexport) '+sig+'{switch(id){'+''.join(cases)+'}'+end+'}' for sig,cases,end in [
         ("void* create(int id,double sr)",init_cases,"return nullptr;"),
+        ("void side(int id,void*p,double*l,double*r,double*a,double*b,int n)",side_cases,""),
         ("void render(int id,void*p,double*l,double*r,int n)",run_cases,""),
         ("void param(int id,void*p,int n,double v)",set_cases,""),
         ("void destroy(int id,void*p)",del_cases,"")])

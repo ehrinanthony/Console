@@ -1,5 +1,27 @@
 # Changelog
 
+## 7.0 — 2026-12-31
+
+- The Windows x64 edition includes 88 native CLAP processors and Console Tape with shared decks and adjacent-track bleed. Back up older Console JSFX before installing. The installer removes matching legacy effects and existing projects do not convert automatically.
+- The cross-platform configuration archive includes 88 JSFX processors without the shared Tape deck. Use separate REAPER resource folders for the two editions.
+- Added native build instructions and automated builds for Windows x64, macOS universal and Linux x64.
+
+- Each send has a Pre button in all ten Sends views and in the 3-Band Splitter. Turn it on for pre-fader, post-FX audio or off for post-fader audio.
+
+- Added the stock JS 3-Band Splitter to Custom Effect channels. Drag a destination to move its send, Shift + Drag to add another, or Alt + Click a destination to remove that send.
+
+- Added Narrow Fader to the channel menu in all ten modes. The stereo LED rows match Console’s peak meters. Enlarged the 2448 fader cap in both widths.
+
+- Refined the nine stereo compressor models using hardware recordings and measurements. The panels share the strip background and grey/yellow controls. Vari-Mu retains its original FX identity.
+
+- Custom adds nine linked stereo compressors for channels and buses. The header reads Compressor, and each slot menu sorts by the visible model name, including Pul-Q.
+
+- Mixer redraws reuse insert locations within each frame and skip redundant processing checks during drags. Meter values and automation remain live.
+
+- The channel strip developed for Ehrin, now called Custom, combines 80 gain, 4000 filters, compression and 2448 A/B EQ. Its bus uses the 4000 compressor with Brown EQ.
+
+- 737 adds a shared input and bus strip with native mixing controls, stereo peak metering and a track-colored nameplate. The 737 master shares Console's Cockos loudness meter and standard Plugins, Sends and Routing controls.
+
 ## 6.48 — 2026-12-17
 
 - Knob and fader drags apply before each redraw. Console reuses fonts across strips.

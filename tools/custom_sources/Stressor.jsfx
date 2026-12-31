@@ -1,0 +1,336 @@
+desc:Stressor
+tags: compressor stereo
+slider1:0<-24,24,0.1>Input (dB)
+slider2:10<0.05,30,0.05>Attack (ms)
+slider3:120<50,3500,1>Release (ms)
+slider4:0<-24,24,0.1>Output (dB)
+slider5:3<0,7,1{1,2,3,4,6,10,20,Nuke}>Ratio
+slider6:0<0,1,1{Off,On}>Detector HP
+slider7:0<0,3,1{Clean,Dist 2,Dist 3,Legacy Combined}>Color
+slider8:1<0,1,1{Out,In}>Comp
+slider9:0<0,60,0.01>-Gain Reduction (dB)
+slider10:0<0,1,1>-1% THD Indicator
+slider11:0<0,1,1>-Redline Indicator
+slider12:0<0,1,1{Off,On}>Detector Band Emphasis
+slider13:0<0,1,1{Off,On}>Audio HP
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// EL8-inspired stereo model. Curve offsets and device coefficients are estimates.
+// See tools/custom_sources/README.md for references and measurement conventions.
+db=log(10)/20;
+slew=1-exp(-1/(.005*srate));
+unload=1-exp(-1/(.003*srate));
+lampHold=.15*srate;
+dc=1-exp(-2*$pi*2/srate);
+ig=exp(db*slider1);og=exp(db*slider4);mix=slider8;
+hpMix=slider6;bandMix=slider12;audioMix=slider13;
+gr=holdPeak=meanPower=exposure=slowCell=0;
+thdHold=redHold=slider9=slider10=slider11=0;
+// Static output slopes, threshold intersections (dBFS peak), knee spans, recovery trims.
+mem_set_values(0,1,2,3,4,6,10,20,1);
+mem_set_values(8,0,-14,-15.5,-17,-18,-19,-20,-22);
+mem_set_values(16,0,15,14,10,6,4,1.5,.6);
+mem_set_values(24,1,1.08,1.04,1,.96,1,.92,1);
+
+// First-order sidechain HP and a broad +6 dB sidechain bell.
+k=tan($pi*100/srate);
+hpCoef=k/(1+k);
+w=2*$pi*min(6000,.4*srate)/srate;
+a=10^(6/40);alpha=sin(w)/2;
+norm=1/(1+alpha/a);
+bell0=(1+alpha*a)*norm;bell1=-2*cos(w)*norm;
+bell2=(1-alpha*a)*norm;pole2=(1-alpha/a)*norm;
+function trackHP(x) instance(z) (z+=2*((x-z)*hpCoef););
+function detector(x) instance(z,u,v) local(d,b) (
+  d=(x-z)*hpCoef;
+  x-=hpMix*(z+d);
+  z+=2*d;
+  bandMix>0 ? (
+    b=bell0*x+u;
+    u=bell1*(x-b)+v;v=bell2*x-pole2*b;
+    x+=bandMix*(b-x);
+  );
+  x;
+);
+
+// Third-order magnitude-normalized Bessel high pass. This is audio only.
+k=tan($pi*60/srate);
+audioK=.75604317*k/(1+.75604317*k);
+q1=.9996292*k;q2=(.4998146*.4998146+.47684035*.47684035)*k*k;
+ab=1/(1+q1+q2);aa1=2*(q2-1)*ab;aa2=(1-q1+q2)*ab;
+function audioHP(x) instance(z,u,v) local(d,b) (
+  d=(x-z)*audioK;
+  x-=z+d;z+=2*d;
+  b=ab*x+u;u=v-2*ab*x-aa1*b;v=ab*x-aa2*b;
+  b;
+);
+
+// Oversample only the nonlinear residue. Contiguous histories implement
+// a 39-tap half-band interpolator and decimator with 19 samples total delay.
+mem_set_values(32,-.000531879767157,.001829688886637,-.004688342087051,.010089126936320,-.019407555174459,.034687743781515,-.059592751325332,.102934305678377,-.196722196426566,.631401859497716,.631401859497716,-.196722196426566,.102934305678377,-.059592751325332,.034687743781515,-.019407555174459,.010089126936320,-.004688342087051,.001829688886637,-.000531879767157);
+memset(64,0,704);mono=1;
+// Write backwards through 128 frames, copying just the final 19 on wrap.
+// Each lane has a 160-word stride. Dry delay uses a separate 32-frame ring.
+pos=128;pdc_delay=19;pdc_bot_ch=0;pdc_top_ch=2;
+// Evaluate the two phases together. Dist 2 needs no square roots.
+function color(x,p) instance(bias) local(y,mid,yy,mm,dy,dm,delta) (
+  p[0]=x;
+  y=p[19];
+  mid=mem_multiply_sum(32,p,20);
+  mm=mid*mid;yy=y*y;
+  dm=asym*mm/(1+1.7*mm);
+  dy=asym*yy/(1+1.7*yy);
+  oddMix>0 ? (
+    dm+=oddMix*(mid/sqrt(1+1.8*mm)-mid);
+    dy+=oddMix*(y/sqrt(1+1.8*yy)-y);
+  );
+  p[160]=dm;
+  delta=.5*(dy+mem_multiply_sum(32,p+160,20));
+  bias+=dc*(delta-bias);
+  y+delta-bias;
+);
+function inputAmp(x) instance(bias) local(d,u) (
+  u=abs(x)-1.5;
+  u>0 ? x=(x<0?-1:1)*(1.5+u/sqrt(1+4*u*u));
+  d=.004*x*x/(1+.8*x*x);
+  bias+=dc*(d-bias);
+  x+d-bias;
+);
+function outputAmp(x) local(u) (
+  u=abs(x)-1;
+  u>0 ? (x<0?-1:1)*(1+u/sqrt(1+16*u*u)) : x;
+);
+chargeMemory=1-exp(-1/(.58*srate));
+forgetMemory=1-exp(-1/(2.8*srate));
+powerRate=1-exp(-1/(.003*srate));
+holdFall=exp(-1/(.0015*srate));
+colorReady=0;
+ext_nodenorm=1;
+quietLimit=ceil(2.5*srate);
+quiet=quietLimit;
+function clearBias() instance(bias) (bias=0;);
+function clearBell() instance(z,u,v) (u=v=0;);
+function clearFilter() instance(z,u,v) (z=u=v=0;);
+
+// A dual-mono stream needs only one signal path. Before its first
+// different sample, seed every right-side state from the shared history.
+function saveFilter() instance(z,u,v) (savedZ=z;savedU=u;savedV=v;);
+function loadFilter() instance(z,u,v) (z=savedZ;u=savedU;v=savedV;);
+function saveBias() instance(bias) (savedBias=bias;);
+function loadBias() instance(bias) (bias=savedBias;);
+function splitStereo() (
+  mono=0;
+  inL.saveBias();inR.loadBias();
+  scL.saveFilter();scR.loadFilter();
+  audioL.saveFilter();audioR.loadFilter();
+  pathL.saveBias();pathR.loadBias();
+  memcpy(384+pos,64+pos,19);
+  memcpy(544+pos,224+pos,19);
+  memcpy(736,704,32);
+);
+
+@slider
+inGoal=exp(db*slider1);outGoal=exp(db*slider4);
+previousMode=mode;
+mode=max(0,min(7,floor(slider5+.5)));
+opto=mode==5;nuke=mode==7;
+mode!=previousMode ? (
+  meanPower=holdPeak*holdPeak;
+  mode==0 ? (scL.clearFilter();scR.clearFilter(););
+);
+ratio=0[mode];
+slope=nuke?1:1-1/ratio;
+threshold=8[mode];knee=16[mode];
+// The 2:1 curve broadens with slower integration and longer recovery.
+mode==1 ? knee=15+7.5*(log(slider2/.05)/log(600)+log(slider3/50)/log(70));
+kneeMin=threshold-.5*knee;
+floorAmp=exp(db*kneeMin);
+kneeScale=.5/max(.001,knee);
+atkMs=slider2;
+mode>=1 && mode<=3 ? atkMs-=.025*exp(-20*(slider2-.05));
+attack=1-exp(-1000/(srate*atkMs));
+relSec=slider3*.001;
+release=1-exp(-1/(srate*min(3.5,max(.05,relSec*24[mode]))));
+opto ? (
+  lightRate=1-exp(-1000/(srate*min(.6,.08*atkMs)));
+  longRelease=1-exp(-1/(srate*(.65+19.35*(relSec-.05)/3.45)));
+) : (slowCell=0;exposure=0;);
+nuke ? (
+  snap=1-exp(-2.4/(srate*relSec));
+  tail=1-exp(-.52/(srate*relSec));
+);
+// Preserve compressor memory across gaps. The idle path skips settled audio.
+ext_tail_size=ceil(srate*(opto?max(4,20*(.65+19.35*(relSec-.05)/3.45)):max(3,relSec*(nuke?40:24))))+19;
+colorMode=floor(slider7+.5);
+evenGoal=colorMode==1?.16:colorMode==2?.045:colorMode==3?.185:0;
+oddGoal=colorMode>=2;
+!colorReady ? (evenMix=evenGoal;oddMix=oddGoal;colorReady=1;);
+depthScale=.24+.26*(.3/(.3+relSec));
+moving=1;
+
+@block
+slider10=thdHold>0 && slider8>0;
+slider11=redHold>0 && slider8>0;
+meter=min(60,gr*mix);
+meter!=slider9 ? (slider9=meter;sliderchange(slider9););
+moving=abs(ig-inGoal)+abs(og-outGoal)+abs(mix-slider8)+abs(hpMix-slider6)+abs(bandMix-slider12)+abs(audioMix-slider13)+abs(evenMix-evenGoal)+abs(oddMix-oddGoal)>.000000000001;
+!moving ? (
+  audioMix>0 && !slider13 ? (audioL.clearFilter();audioR.clearFilter(););
+  bandMix>0 && !slider12 ? (scL.clearBell();scR.clearBell(););
+  ig=inGoal;og=outGoal;mix=slider8;hpMix=slider6;bandMix=slider12;
+  audioMix=slider13;evenMix=evenGoal;oddMix=oddGoal;
+);
+wasColoring=coloring;
+coloring=colorMode>0 || evenMix>0 || oddMix>0;
+wasColoring && !coloring ? (
+  pathL.clearBias();pathR.clearBias();
+  memset(224,0,160);memset(544,0,160);
+);
+filtered=hpMix>0 || bandMix>0 || slider6>0 || slider12>0;
+straight=mix==1 && !moving;
+
+@sample
+moving ? (
+  ig+=slew*(inGoal-ig);og+=slew*(outGoal-og);mix+=slew*(slider8-mix);
+  hpMix+=slew*(slider6-hpMix);bandMix+=slew*(slider12-bandMix);
+  audioMix+=slew*(slider13-audioMix);
+  evenMix+=slew*(evenGoal-evenMix);oddMix+=slew*(oddGoal-oddMix);
+);
+abs(spl0)+abs(spl1)>0.000000000000000000000001 ? quiet=0 : quiet<quietLimit ? (
+  quiet+=1;
+  quiet==quietLimit ? (
+    memset(64,0,704);mono=1;
+    audioL.clearFilter();audioR.clearFilter();scL.clearFilter();scR.clearFilter();
+    inL.clearBias();inR.clearBias();pathL.clearBias();pathR.clearBias();
+    holdPeak=meanPower=0;
+  );
+);
+quiet>=quietLimit ? (
+  spl0=spl1=0;
+  opto && exposure>0 ? (
+    exposure-=forgetMemory*exposure;
+    exposure<.0000000001 ? exposure=0;
+  );
+  gr>0 ? (
+    slowCell-=longRelease*slowCell;
+    slowCell<.0000000001 ? slowCell=0;
+    rate=nuke?tail+(snap-tail)*gr/(3+gr):mode==0?unload:release;
+    gr+=(slowCell-gr)*rate;
+    gr<.000000001 ? gr=slowCell=0;
+  );
+) : (
+mono && abs(spl0-spl1)>0 ? splitStereo();
+pos==0 ? (
+  memcpy(192,64,19);
+  coloring ? memcpy(352,224,19);
+  !mono ? (
+    memcpy(512,384,19);
+    coloring ? memcpy(672,544,19);
+  );
+  pos=128;
+);
+pos-=1;
+dry=704+(pos&31);
+dry[0]=spl0;
+l=spl0*ig;
+inputPeak=abs(l);
+l=inL.inputAmp(l);
+!mono ? (
+  dry[32]=spl1;
+  r=spl1*ig;
+  inputPeak=max(inputPeak,abs(r));
+  r=inR.inputAmp(r);
+);
+mode>0 ? (
+  filtered ? (
+    peak=abs(scL.detector(l));
+    !mono ? peak=max(peak,abs(scR.detector(r)));
+  ) : (
+    // Keep the detector HP integrator current for automation.
+    scL.trackHP(l);
+    !mono ? scR.trackHP(r);
+    peak=mono?abs(l):max(abs(l),abs(r));
+  );
+  // Rectifier holds zero crossings. The gentle and optical detectors
+  // integrate power over different intervals before computing reduction.
+  holdPeak=max(peak,holdPeak*holdFall);
+  opto ? (
+    meanPower+=lightRate*(peak*peak-meanPower);
+    sensed=sqrt(max(0,meanPower));
+  ) : mode==1 ? (
+    meanPower+=powerRate*(peak*peak-meanPower);
+    sensed=.5*(holdPeak+sqrt(max(0,meanPower)));
+  ) : sensed=holdPeak;
+  sensed<=floorAmp ? target=0 : (
+    d=log(sensed)/db-kneeMin;
+    target=slope*(d<knee?d*d*kneeScale:d-.5*knee);
+  );
+  opto ? (
+    // Slowly occupied traps impose a floor during release. A short flash
+    // cannot charge them like sustained light, even at the same peak GR.
+    light=min(1,target/15);
+    exposure+=(light-exposure)*(light>exposure?chargeMemory:forgetMemory);
+    trapped=target*(.18+.52*exposure);
+    slowCell+=(trapped-slowCell)*(trapped>slowCell?chargeMemory:longRelease);
+    target=max(target,slowCell);
+    rate=target>gr?attack:release;
+  ) : (
+    rate=target>gr?attack:nuke?tail+(snap-tail)*(gr-target)/(3+gr-target):release;
+  );
+  gr+=(target-gr)*rate;
+) : (
+  gr-=unload*gr;
+  holdPeak=meanPower=0;
+);
+gr<.000000001 ? gr=0;
+gain=gr>0?exp(-db*gr):1;
+audioMix>0 ? (
+  l+=audioMix*(audioL.audioHP(l)-l);
+  !mono ? r+=audioMix*(audioR.audioHP(r)-r);
+);
+l*=gain;
+!mono ? r*=gain;
+coloring ? (
+  depth=min(1,gr/16)*depthScale;
+  asym=evenMix*(1+depth);
+  drive=abs(l);
+  l=pathL.color(l,pos+64);
+  !mono ? (
+    drive=max(drive,abs(r));
+    r=pathR.color(r,pos+384);
+  );
+) : (
+  pos[64]=l;l=pos[83];
+  !mono ? (pos[384]=r;r=pos[403];);
+);
+vL=l*og;
+vR=mono?vL:r*og;
+outputPeak=max(abs(vL),abs(vR));
+outputPeak>1 ? (
+  spl0=outputAmp(vL);spl1=outputAmp(vR);
+) : (spl0=vL;spl1=vR;);
+!straight ? (
+  readDry=704+((pos+19)&31);
+  spl0=readDry[0]+mix*(spl0-readDry[0]);
+  spl1=mono?spl0:readDry[32]+mix*(spl1-readDry[32]);
+);
+thdHold>0 ? thdHold-=1;
+redHold>0 ? redHold-=1;
+slider8>0 ? (
+  // Peak thresholds approximate steady-sine THD, not an FFT of the program.
+  inputPeak>1.62 ? thdHold=lampHold;
+  inputPeak>1.8 || outputPeak>=1 ? redHold=lampHold;
+  colorMode>0 ? (
+    colorMode==1 ? (yellow=.126/(1+depth);red=.564/(1+2.25*depth);)
+    : colorMode==2 ? (yellow=.202-.028*depth;red=.384-.018*depth;)
+    : (yellow=.104/(1+depth);red=.285-.146*depth;);
+    drive>=yellow ? thdHold=lampHold;
+    drive>=red ? redHold=lampHold;
+  );
+);
+
+);

@@ -1,10 +1,265 @@
-Console 6.48 — Graphics And Track Centering
+Console 7.0 - Windows x64
+
+Close REAPER and run Install Console.cmd from the fully extracted Windows ZIP.
+The installer verifies ConsoleFX.clap (88 processors) and ConsoleTape.clap
+before deleting the 89 old Console JSFX in Effects/Ehrin. It does not save
+copies of those JSFX. Back them up first if you need older projects.
+Existing project files are unchanged. JSFX inserts do not convert automatically.
+On first installation, load Scripts/Ehrin Stage Mixer/Ehrin Stage Mixer.lua
+in REAPER's Action List. Run Console and assign a shortcut if desired.
+
+## Custom Tape
+
+Click the Custom master reel icon to enter Tape and the same icon at the
+bottom of the Tape master to return to Mixer. All strips follow the same page.
+The master is a controller only. Console Tape never inserts FX on the master.
+Follow Master is the default in each channel's machine dropdown. Choose a
+master machine to assign only following channels in project order. New tracks
+automatically join the configured master while Console runs, after recording
+or an active edit finishes. New inserts start bypassed.
+Existing Shared 1 assignments are treated as Follow Master. Independent
+inserts and Shared 2 through 8 keep their own machine choices.
+Switching Stereo on or off repacks that channel and the following members of
+the same machine in project order. A pair stays together, starting a new bank
+if necessary. Earlier channels keep their slots. Returning to mono closes gaps.
+Stereo selections follow the channel across machine changes, projects and
+track templates. You can also set Stereo before inserting the effect.
+Full reels roll into numbered banks with linked settings
+and separate bleed paths. Existing In states are kept.
+Master In affects all following channels. Channel In affects the clicked channel
+and, if it is selected, the other selected channels. Tape goes last in the chain.
+Choose a specific model on a following strip to make it independent, even
+when choosing the same model as the master. Pick Follow Master to rejoin.
+The strip shows its assigned machine under the dropdown. Only the controls
+that are local to this strip are editable there. Use the master for shared
+settings, including bank-wide monitoring and noise reduction where fitted.
+Deck > Assign > Exclude removes the effect and frees the slots. Excluded
+strips narrow to the Assign button. The track remembers its choice in
+projects and templates. Use Assign > Follow Master to rejoin or Independent
+to clear the exclusion without following the master.
+Console automatically keeps Tape last in each track FX chain while open.
+Reordering waits until recording ends. Double-click a knob to reset it.
+
+The top menu selects the machine. Speed and stock are readouts. The artwork
+and Deck track selector follow the machine family. The Tascam 388 uses the
+multitrack reel layout. Monitor controls stay in one place on both pages.
+Input monitors dry and Repro plays the processed return. Sync approximates
+a darker record-head return on A800, A820, ATR-102, J37 and MM-1200 only.
+Other profiles use Repro if an older project had Sync selected.
+
+Mix includes gain, blend and Alignment. Noise Reduction appears only on
+equipped machines. Auto follows the selected profile. The 244 uses full-time
+dbx. The 424 allows all tracks, off or tracks 1-3. The 388 supports dbx on
+tracks 1-4 and 5-8 in combinations including a track 8 bypass. The Dragon,
+B215 and WM-D6C offer Dolby B and C approximations. Settings follow physical
+slots, including when a stereo assignment crosses a dbx switch boundary.
+
+Deck controls simulated motion without operating REAPER's transport.
+Studio is the default. Physical adds magnetic memory and speed variation.
+Deck > Assign offers Independent, Follow Master and shared groups 2 to 8.
+Machine, mode, motion, wear, position, memory, noise and bleed are shared.
+Bias, alignment, mix, Link and Auto Gain are per strip. Input and output trims
+are local except on the WM-D6C, which shares level controls across its pair.
+Monitor selection is local except on stereo consumer decks and when selecting
+Repro on the A800. Noise reduction and shared monitor changes follow one
+physical bank. Master edits apply to all following banks. Mixed values show
+Mixed, a star on a toggle or no selected monitor. Each strip's Link setting
+controls compensation when changing input or output from the master.
+Direct plugin edits are local. Each group has 24 reserved bleed slots. The master
+and additional shared banks share another 148 slots, with master banks first. Only complete banks within this limit exchange audio.
+
+For magnetic bleed, assign consecutive tape tracks on the same shared machine,
+then turn on Bleed on Deck. It affects
+the group in both modes. Use Repro for listening. Mono publishes the average
+of left and right, stereo uses two adjacent slots. Empty slots break the path.
+A muted output fader does not erase the pre-fader signal already printed to
+the shared reel. For isolation, bypass the source with In or switch Bleed off.
+Independent machines retain their local L/R Crosstalk option. For a project
+from the previous build, switch shared Bleed off and on to link the reel.
+
+Shared exchange operates on the active project's playing or recording timeline
+with blocks up to 4096 samples. It adds a compensated processing block, and
+Console disables anticipative FX for the participating tracks. Use Console to
+switch Bleed off before manually deleting the FX so it can restore scheduling.
+For dependable timing, keep the tracks in parallel with similar upstream
+latencies. Check the result after changing block size or rendering stems.
+Use REAPER 6.74 or later for host placement detection.
+
+The live model uses separate record and playback networks, oversampled
+nonlinear stages, and fitted response filters. The electronics and coupling
+curves are approximations. Studio reports seven samples of base latency and
+Physical adds about 5 ms before shared compensation.
+
+## Custom controls
+
+Double-click a knob or fader to restore its default. Double-click its value
+to type a setting. Press Enter to apply or Escape to cancel. On stepped
+controls, enter one of the printed settings. In floating rack panels, hover
+over a control and double-click the value that stays at the bottom.
+
+## 4000 input channels
+
+Switch between EQ and Gain/Dyn at the top of the strip. The fader stays put.
+
+- In places dynamics before EQ. Out puts them after EQ. Press the active
+  key again to bypass dynamics. Gate lit selects gating, and Gate off
+  selects expansion. Each Fast key controls one attack. The green column
+  meters gating and the other meters compression.
+- On EQ, CH selects the channel path. Split moves filters to the input.
+  SC sends them to the compressor and gate detectors instead.
+- On 4000 channels and buses, the dots select Brown, Black and Pink from left to right.
+  Brown is the default. Click the lit dot to select UV with all three dots off.
+  UV uses the Pink 4000 filters and shares their settings with Pink.
+  On buses, In sits beside the three model buttons for every EQ.
+  Green Focus doubles HMF gain and quadruples Q. Blue Focus does the same for LMF. Right-click a knob to edit its value.
+
+## Mixing Larger Sessions
+
+In Tape view, open the machine name menu on the Tape master to change
+the whole linked reel. Both options start off. Stop playback before
+changing Bleed routing because the compensation delay changes.
+
+- A800 Economy appears in A800 Studio mode. It keeps the 2x tape head,
+  drive, trims and main frequency contour. It skips two amplifier
+  saturation stages and five small EQ corrections. Full is the default.
+  Physical mode and other machines always use their full models.
+- Stereo Bleed Only keeps left/right crosstalk on stereo assignments
+  when Bleed is on. Mono assignments stay isolated. This removes the
+  shared audio exchange and its extra block of delay. Turn this option
+  off for bleed between adjacent tracks. The Bleed switch still controls
+  whether any crosstalk is audible.
+
+For adjacent tracks, enable Bleed and leave Stereo Bleed Only unchecked.
+Shared Bleed requires neighboring slots on the same reel and engine. Keep
+instances in the same host process. Studio adds one host block to the usual
+seven samples of Tape latency. Start with a 512 or 1024 sample mix buffer.
+Change routing while stopped so REAPER can update latency compensation.
+
+For the lightest setup, put Tape on instrument buses and exclude their
+individual tracks. Saturating a bus changes the sound because instruments
+drive the same tape head together. Check levels after changing routing.
+
+## Roominator
+
+Search for Roominator in REAPER's FX browser and insert it on a track.
+With Self Destruct off, the direct signal stays aligned with the input.
+Set Room Level to 0% to hear the original track alone. For a wet-only
+send return, turn Self Destruct on to remove the direct signal.
+Mic Distance and Room Size set the timing of the room sound.
+Tone adjusts the room from dark to bright. Room Level sets its volume.
+
+## Effect channels
+
+Stop playback, select a track in any mode and right-click its name. Choose
+Effect beside Bus. New Effect channels start with No Module and PRE on.
+Switch to Custom and right-click the effect panel to choose a processor.
+Other modes show a blank panel with REAPER controls. Changing the mode
+keeps the return, EQ, settings, order and bypass states. Clean retains
+the selected return and EQ, even when bypassed. ATB returns use the
+Sends button instead of the four individual send controls.
+
+PRE puts ReaEQ above
+the effect and processes the EQ first. Turn PRE off to move ReaEQ below
+the effect and process the EQ last. You can set PRE while the slot is empty.
+Choose Bus for a regular bus, or uncheck Effect to return to a regular input.
+Master and Sub-Master keep their dedicated layouts.
+
+Every Effect track can use any module. A selection of Effect tracks shares
+module choices. Each track retains its own settings when you switch modules.
+Route audio to the return as usual and
+use the send level and return fader to set the balance.
+
+- 3-Band Splitter links one existing JS LOSER splitter or adds the stock
+  effect. Low Split and High Split set the crossovers. The default stereo
+  pairs are Low 1/2, Mid 3/4 and High 5/6. The main send stays as set.
+  Drag a destination to a channel to move that send. Shift + Drag adds a
+  destination. Alt + Click a destination to remove that send.
+  Click a destination to open REAPER routing.
+  New sends are audio only, post-FX and pre-fader. Use REAPER routing for
+  automated sends, mono sends, hardware outputs and custom pin assignments.
+- Plate Reverb adds a dense, immediate wash. Start with a short Pre-Delay
+  and high Diffusion to thicken vocals and snares.
+- Room Reverb emphasizes short early reflections. Raise the return until
+  you hear the room, then back it down slightly. Early Ref. sets their level.
+- Hall Reverb gives the sound time to bloom. Pre-Delay keeps the attack clear,
+  Decay sets the nominal tail and Damping softens high frequencies.
+- Slapback Delay uses 1–500 ms. Delay follows project tempo with eight
+  note buttons and defaults to a quarter note. Both use REAPER's JS Delay
+  w/Tempo Length with Resample off, unity input and wet output, and dry
+  at minimum.
+- Open Modulation for eight effects. Chorus uses JS Chorus with
+  wet at unity and dry at minimum.
+- Dimension is a fully wet stereo chorus based on StageAmp. Click Modes
+  1 through 4 in any combination. Mode 1 softens the sweep, Mode 2 adds
+  depth, Mode 3 speeds it up and Mode 4 gives the fastest sweep. Off
+  releases all four buttons and silences the return.
+- Ensemble returns only the moving stereo delay. Adjust Rate and Depth.
+- Rotary Speaker sums the input to mono and models two microphones.
+  Stop brakes the rotors without muting the cabinet. Slow and Fast ramp
+  the horn and drum at different speeds.
+- Mistress and Grey Flange return the delayed branch. On Mistress,
+  Filter Matrix stops the sweep and Range sets the fixed delay. On Grey
+  Flange, Manual centers the sweep and Regen controls feedback.
+- Script Phase and UniVibe return the shifted signal. Blend it with the
+  source track to hear the sweep. Start with both at similar levels.
+- Exciter returns only the Big Bottom and Aural Exciter contributions.
+  The regular EQ-slot Exciter retains its original mix controls.
+- 1176 uses the existing compressor with its own return settings.
+
+The graphics above the time controls illustrate the settings. The 1176
+meter shows live gain reduction. The In switch bypasses the processor.
+Use Mute to silence a parallel return, since bypass passes the input through.
+
+## Custom stereo compressors
+
+Stop playback and right-click Compressor on a Custom channel or bus. Choose
+670, 1973, 33609 / C, Alpha, CL 1B, Shadow, SMC 2BM, TG12413 or Vari-Mu.
+The check mark identifies the model. In engages the insert. Stereo gain
+reduction stays linked. Pages select controls without changing the audio.
+The Shadow meter follows its selected stage. SMC 2BM shows all three bands.
+
+The Custom Sub-Master has a taller ReaEQ graph in the left column.
+The second dynamics slot is below the first EQ on the left. The right column
+starts with the second EQ and has a blank panel above the standard Custom
+channel fader, pan, meters and buttons. The left EQ
+pairs with the first compressor and the right EQ pairs with the second.
+The layout preserves the existing signal order and saved settings.
+
+## Custom compressor sidechain
+
+Click SC beside the compressor's In button to send the channel filters
+to the detector. The compressor applies gain reduction to the full-band
+signal. For example, raise the high-pass frequency to keep bass from
+triggering compression while preserving bass in the output.
+
+SC appears only when active filters precede the compressor. Switching the
+compressor out leaves the filters off the main path until SC is off.
+Console reserves a stereo pair after the existing track channels and
+reuses it when SC is turned back on.
+
+With Gate/Exp, the compressor hears the filtered signal before gate gain.
+The gate or expander continues to act on the full-band signal. Turning
+compressor SC off restores the Gate/Exp section's own routing choice.
+
+## Custom Gate/Exp
+
+With playback stopped, right-click Filters and choose Gate/Exp. The Comp
+slot stays free, and the original 4000 is still available there.
+
+Choose Gate to adjust threshold, range and release. Raise Range above
+0 dB to hear attenuation. The green bar shows gain reduction. Expand
+switches to downward expansion. Fast shortens the attack.
+
+Choose HP/LP to set the 4000E Black filters. With compressor SC off and gate SC off, both the audio
+and the detector receive the filtered signal. With gate SC on, only the detector
+receives it. For example, raise HPF to keep kick bleed from opening a snare
+gate while preserving the low end of the snare.
 
 ## 6.48 — 2026-12-17
 
 - Knob and fader drags apply before each redraw. Console reuses fonts across strips.
 - Selecting a track centers it in the scrolling area when space allows. The master and pinned strips stay fixed. Manual scrolling remains available until the next selection.
-- The audio effects are unchanged from the original 6.47 release.
+- With playback stopped, right-click a Custom section to choose a module. Switching to Bus enables ReaEQ. Click the graph to open it.
 
 ## 6.47 — 2026-12-15
 
@@ -25,10 +280,9 @@ Master and pinned Sub-Masters stay fixed in Console. Track visibility and folder
 
 Console 6.45 — Separate Filters And EQ Pre
 
-4000 channels: compressor/gate and EQ now share one JSFX. In Gain/Dyn, EQ Pre
-puts EQ before dynamics; Off keeps EQ after dynamics.
+The 4000 channel now uses separate processors. Out replaces EQ Pre.
 
-80, 2448, A-Range and ISA: separate saturation/gain and filter inserts.
+1073, 2448, A-Range and ISA: separate saturation/gain and filter inserts.
 Bus order: Saturation/Gain > Filters > Compressor > EQ.
 
 Reopen REAPER, then open Console while stopped to update managed tracks.
@@ -37,12 +291,15 @@ migration. Save the project normally when you want to keep the updated chain.
 
 Console 6.44 — Per-Channel Modes
 
-The top buttons are ordered 4000, 80, 610, 2448, A-Range, ISA.
-Click any top mode button to set every channel and the master to that mode,
-even if the button is already selected. This preserves stored effect settings.
-Right-click a channel and choose Mode to change only that channel's processing
-and panel. The submenu checks that channel's current mode. The master also
-supports its own panel mode. Mode is no longer in the empty-space context menu.
+Ehrin uses track-colored nameplates and lightly tinted graphite panels. Its icons turn yellow when active and the monitor icon turns green in Auto mode.
+The top buttons are ordered Custom, 610, 737, 1073, 2448, 4000, A-Range, Abbey, ATB, ISA.
+The top buttons change all tracks and the Master, regardless of selection.
+The highlighted mode is the project default for new tracks.
+Right-click a selected channel to apply Mode or Bus to the selection. Bus sets
+one shared state based on the clicked channel. Fixed Sub-Masters keep their role.
+Right-click an unselected channel to change just that track.
+In Custom, choosing a module or No Module applies to selected Custom strips
+that support the same slot. Other modes and incompatible slots stay unchanged.
 Stop playback before changing modes. Inactive managed effects retain their
 settings for recall; instruments and other user effects are preserved.
 
@@ -52,23 +309,24 @@ Console 6.43 — 4000 Jensen Input
 Gain starts at 0 dB; raising it adds up to 36 dB of drive and applies equal
 negative output trim within the DSP. Strong saturation can still alter perceived
 loudness; this is reciprocal gain compensation, not an automatic loudness meter.
-In uses REAPER host bypass and defaults off. Turning Gain while off preserves
-bypass. First creation places the effect in slot 1, ahead of filters and other
-FX. Subsequent edits preserve manual FX ordering. Mode changes remember bypass.
+In controls the Jensen Color switch inside the active processor. Turning Gain
+while In is off leaves it off. The first insertion places the effect in
+slot 1, ahead of filters and other FX. Manual changes to FX order persist.
 
 Channels: use the existing Gain/Dyn Gain knob and In button.
-Buses: no layout controls were added. Switching into 4000 stages the bypassed
-input in slot 1 on channels and buses; open the bus FX window to enable and
-adjust its Saturation parameter. Existing 4000 sessions can switch away and
+Buses: switching into 4000 leaves the Jensen input active with Color off.
+Open the bus FX window to turn Color on and adjust Saturation. Existing 4000 sessions can switch away and
 back while stopped to stage bus inputs. Discovery alone never inserts FX.
 
 High 4x is the default quality. DSP is byte-identical to the native REAPER-tested
 optimized prototype. It is an approximation, not a measured hardware capture.
-This release does not include the unfinished input separation/80 DSP drafts.
+This release does not include the unfinished input separation/1073 DSP drafts.
 
 CONSOLE 6.41 - Classic channel and bus strips
 
-Right-click Plugins to bypass or restore the track FX chain. Left-click opens the chain.
+Plugins stays lit whenever the track FX chain is enabled, even if every
+plugin is individually bypassed. Right-click Plugins to disable or enable
+the chain while preserving each plugin's bypass state. Left-click opens it.
 
 Double-click a knob or fader to restore its default. Double-click its value to type a setting, then press Enter to apply or Escape to cancel.
 
@@ -77,62 +335,62 @@ Stop transport and choose 610, 2448, A-Range or ISA from Console's Mode menu. Ea
 CONSOLE 6.12 - Switchable 4000 Channel Dynamics
 
 On regular 4000 channels, Dynamics and EQ switch the visible panel.
-DYN IN engages the dynamics. Each strip opens on EQ.
+Each strip opens on EQ. Select In or Out to engage dynamics.
 Set Ratio above 1 for compression or raise Range for gating or expansion.
-FAST selects attack independently for each section. EXP selects expansion.
-The left and right LED columns show compression and gate attenuation.
+FAST selects attack independently for each section. Release Gate for expansion.
+The left and right LED columns show gate attenuation and compression.
 
-CONSOLE 6.7 - 80 Regular Channel Order
+CONSOLE 6.7 - 1073 Regular Channel Order
 
-Regular 80 channels place Trim/Color directly below input Gain, followed
+Regular 1073 channels place Trim/Color directly below input Gain, followed
 by EQ and HP. Routing and all lower rows retain their shared alignment.
 Sub-Master and nested folder buses are fixed beside Master in both modes.
 This display order does not reorder REAPER tracks or change routing.
 Sub-Master/Master controls and all audio processors are unchanged.
 
-CONSOLE 6.6 - 80 Control Alignment
+CONSOLE 6.6 - 1073 Control Alignment
 
 Smaller compressor knobs clear Threshold, Make-Up, Ratio and Recovery
 labels. Routing, Plugins/Sends, Pan and Solo/Mono/Mute share horizontal
 rows across regular, Sub-Master and Master strips. 4000 and DSP unchanged.
 
-CONSOLE 6.5 - 80 Meter And Button Placement
+CONSOLE 6.5 - 1073 Meter And Button Placement
 
 Record-arm buttons sit directly beneath channel peak meters. Sub-Master
 gain reduction is full width, with Gain and Trim together below the EQ
 buttons and clear marker spacing. Master Routing is above Plugins/Sends,
 and its meters and utility controls are higher. 4000 and DSP are unchanged.
 
-CONSOLE 6.4 - 80 Inline Editing And Compact Sub-Master
+CONSOLE 6.4 - 1073 Inline Editing And Compact Sub-Master
 
-Double-click an 80 knob to reset it; double-click its value to type inline.
+Double-click a 1073 knob to reset it; double-click its value to type inline.
 Enter commits; Escape cancels. Frequencies accept Hz or k, ratio accepts
 4:1, recovery accepts milliseconds, seconds or Auto, and HP accepts Off.
 Stepped controls choose the nearest supported setting. High shelf stays 12k.
 
-80 Sub-Master: input gain, High/Mid above Low/HP, Routing below Trim,
+1073 Sub-Master: input gain, High/Mid above Low/HP, Routing below Trim,
 utility buttons in blue and a full aligned fader. Regular channels have
 more room between buttons. Input gain was an existing hidden control;
-all 80 EQ/transformer/compressor processing remains DSP Pending.
+all 1073 EQ/transformer/compressor processing remains DSP Pending.
 4000 layout and all audio processors are unchanged.
 
-CONSOLE 6.3 - 80 Layout And Shared Window Controls
+CONSOLE 6.3 - 1073 Layout And Shared Window Controls
 
-80: larger fader caps, matching bottom name strips, no 2254 caption.
+1073: larger fader caps, matching bottom name strips, no 2254 caption.
 Sub-Master and nested folder channels stay beside Master in Console only;
 REAPER track order and routing are preserved. Both modes have title-bar
 Minimize, Maximize/Restore and Close controls. 4000 faders are unchanged.
 
 CONSOLE 6.2 — Scaling And Readability
 
-80 faders fill the available window height. Knobs use cached 4x rendering
+1073 faders fill the available window height. Knobs use cached 4x rendering
 with clear pointers. EQ values have their own readable column, and Pan
 markings clear adjacent buttons. The upper-right X closes Console only.
 Audio processing is unchanged from 6.1.
 
 CONSOLE 6.1 — Visual And Loading Corrections
 
-80 now uses subtly textured metal, beveled buttons, shaded knob bodies and
+1073 now uses subtly textured metal, beveled buttons, shaded knob bodies and
 shadows, enlarged concentric frequency rings with independent pointers,
 narrower taller fader caps and longer travel. Record sits fully above the
 metal boundary. LUFS and Sub-Master GR use the same recessed analog meter.
@@ -140,28 +398,36 @@ metal boundary. LUFS and Sub-Master GR use the same recessed analog meter.
 Loading optimization: the existing 4000 processors now read their 12,000
 unchanged detector lookup values from console_detector_table.txt. Keep that
 file alongside console_eq.jsfx and sub_master.jsfx. No new EQ/compressor sound
-model was introduced. The 80 audio processors remain DSP Pending.
+model was introduced. The 1073 audio processors remain DSP Pending.
 
-CONSOLE 6.0 — 80 And 4000 Modes
+CONSOLE 6.0 — 1073 And 4000 Modes
 
-Open with Ctrl+M. With playback stopped, right-click empty mixer space,
-hover Mode >, then choose 80 or 4000. The mode is saved with the project.
-80 has no decorative header. Ctrl+M closes it; right-click provides zoom/docking.
+Open with Ctrl+M. With playback stopped, choose a mode on the top bar.
+The mode is saved with the project. Ctrl+M closes Console.
 
-80 PROCESSING STATUS
-The 80 EQ, input gain/trim, Color, HP and 2254 compressor parameters are
+1073 PROCESSING STATUS
+The 1073 EQ, input gain/trim, Color, HP and 2254 compressor parameters are
 stored in transparent DSP Pending effects. They do not process audio yet.
 Their sound will be developed separately. Track level, pan, polarity, routing,
 sends, solo, mute, record arm and the Master loudness meters remain functional.
 
-Switching bypasses only Console-managed outgoing processors and adds/reuses
-the destination processors. Values and previous bypass states are preserved.
-Unrelated plugins are untouched. Existing 4000 audio processors are unchanged.
-Switches cover all tracks, including hidden tracks. Cancellation restores the
+Switching modes bypasses the outgoing Console effects. The incoming effects
+are enabled with their In buttons off, including on return to a mode.
+737 bypasses all Console effects. Instruments and unrelated plugins keep
+their existing states. Tracks already in the chosen mode keep their settings.
+
+With playback stopped, click Clean at the upper right of the mode bar.
+Review the track and effect counts before confirming. Clean removes unused
+Console modes and unselected Custom modules, including their settings and
+automation. Selected modules stay even when bypassed. Other plugins stay
+in place. Cancel stops after the current track. Use REAPER Undo once per
+cleaned track to restore removed effects.
+
+Project-wide switches include hidden tracks. Cancellation restores the
 previous processors. Repeat Undo if undoing a switch across several tracks.
 Reselect the current mode to include newly imported tracks when needed.
 
-80 CONTROLS
+1073 CONTROLS
 Mid and Low inner knobs adjust gain; their outer rings select frequency.
 Gain and HP pointers rotate with the entire winged knob. Sub-Master uses a
 Level knob; regular channels and Master use aligned faders. The red square
@@ -174,14 +440,9 @@ compatibility. The visible overlay name is Console.
 
 EHRIN STAGE MIXER 5.8
 
-INSTALL
-In REAPER, open Actions > Show Action List > New Action > Load ReaScript.
-Load "Install Ehrin Stage Mixer.lua" from this folder, then run it once.
-Keep the installer beside the Scripts, Effects, ColorThemes and UserPlugins folders.
-
 OPEN THE MIXER
-Ctrl+M opens the custom mixer across the monitor containing the mouse pointer,
-and hides REAPER's stock mixer. Ctrl+M again closes the custom mixer. Escape cancels edits/popups but keeps the mixer open.
+Ctrl+M opens the custom mixer across the monitor containing the mouse pointer.
+REAPER's mixer stays open if it was already visible. Ctrl+M again closes the custom mixer. Escape cancels edits/popups but keeps the mixer open.
 The mixer opens maximized with a compact textured dark header.
 Click the square in the header (or double-click the header), then drag
 an edge or corner to resize. Maximize returns to full-screen size. The initial
@@ -211,10 +472,18 @@ HF/LF Bell selects a peaking band; off selects the corresponding shelf.
 Mid-band Q controls bandwidth. Filter endpoints (20 Hz HP / 20 kHz LP)
 switch those filter bands out. Their In button bypasses both filters.
 Plugins opens the track's native FX-chain window.
-Sends below Plugins opens a popup with destination names and colored knobs.
-Send names use a larger font. Click a send knob without dragging to reset it to silence; drag to adjust. Click its dB readout to edit inline (including -inf). The popup controls the same real sends as before. Close, Escape, or a click
-outside the popup dismisses it. More than eight sends use Previous/Next pages.
-Escape closes the popup first; Ctrl+M still closes the whole mixer.
+Right-click the master and choose Narrow Fader for a compact master strip.
+It shows Momentary, Short-Term, Integrated and True Peak readings. Reset
+clears the loudness history. The 610 uses its rotary level control.
+Click Sends in a normal or narrow channel to open its dedicated Sends view.
+The two arrow buttons page through the destinations. Click the lit Sends button
+to return to the previous view. The button also lights on tracks with sends.
+Each knob uses the destination color. Hover for its full name and level.
+Press Pre beside a send to take its audio after the effects and before
+the fader. Press again for post-fader audio. The 3-Band Splitter has
+the same control beside each destination. Each send changes independently.
+Drag to adjust, click without dragging to silence, or double-click the name
+to enter a level in dB (including -inf).
 The lower name strip highlights REAPER's selected tracks. Click to select one, Ctrl-click to toggle a track, and Shift-click to select a range. Selection changes from native REAPER and connected control surfaces are reflected automatically and newly selected visible tracks scroll into view. When armed, the input name remains visible; use its right-hand arrow to choose an input. Cut, Solo, Pan and Volume operate
 the real REAPER track; the master provides Balance and Mono.
 The fader is on the left. The small plug and arrow buttons open Plugins and Sends.
@@ -243,16 +512,15 @@ fit the screen height. The faders use the remaining height for their travel.
 Mouse wheel (with or without Shift) scrolls horizontally across channels.
 Drag the horizontal scrollbar to reach more channels.
 Left/Right arrow keys move across one channel at a time.
-Right-click empty space for Zoom In, Zoom Out, Reset Zoom, and Dock.
 Each launch starts at the current monitor's reported display scale, without a
 saved zoom multiplier. Moving to a monitor with a different scale resets manual
 zoom to that monitor's scale. Each new launch starts undocked at monitor size.
 Smaller windows automatically shrink the strip to keep it fully visible.
-Send controls are in the popup; their previous strip space becomes fader travel.
+The Sends view retains the meter, pan, fader and track name.
 The master is pinned to the far right and does not move when channels scroll.
 
 EQ AND SENDS
-New EQs use the included Ehrin JSFX processors. Existing legacy ReaEQ
+New EQs use the included Ehrin processors. Existing legacy ReaEQ
 instances remain in use until you explicitly click the black-dot selector beside EQ In.
 Window maximization uses js_ReaScriptAPI;
 the Windows x64 dependency and its MIT license are included under UserPlugins.
@@ -294,9 +562,7 @@ No additional ReaEQ instance or background controller is needed. Auto is the
 recommended ordinary-channel setting. The Sub-Master and separate filters retain
 their previous processing. Manual quality settings keep the previous EQ engine.
 Leave REAPER's separate per-instance oversampling Off for the low-CPU path.
-Existing manual choices are preserved. Right-click empty mixer space and choose
-Set Recommended Processing Quality to reset managed effects to internal Auto
-and host Off, with Undo support. Change quality with transport stopped.
+Change quality manually in the FX window with transport stopped.
 Auto Brown/Black adds 48 samples (1 ms at 48 kHz). At 48 kHz, Auto Sub-Master
 still adds 2.25 ms, plus 1.67 ms for a separate Filters effect. Manual EQ and
 Sub-Master quality settings add 24/88/104/108 samples at 1x/2x/4x/8x.
@@ -317,8 +583,7 @@ input; click its right-hand arrow to choose audio or MIDI input. Disarming resto
 track name. The actual name is preserved. The polarity button (Ø), beneath the headphone monitor button at the same spacing as Plugins/Sends, inverts both stereo channels.
 
 SUB-MASTER
-Right-click empty mixer space and choose Convert Sub-Master Tracks, or run
-that standalone action. Tracks named exactly Sub-Master receive the dedicated
+Run the standalone Convert Sub-Master Tracks action. Tracks named exactly Sub-Master receive the dedicated
 layout and the combined Ehrin Sub Master processor. Conversion adds processing
 bypassed, retains all existing effects/routing/automation, and can be undone.
 Repeating conversion does not add duplicates. Save the project normally; to
@@ -411,7 +676,7 @@ The exact name Sub-Master automatically selects its controls. A converted track 
 Display-only FX lookup caches are cleared before interaction and rebuilt each frame, so external edits remain visible. Renaming a track with an existing ordinary EQ does not reuse that EQ as a compressor: the Sub-Master processor is created on explicit use/conversion and the existing FX remain intact.
 
 BULK PROCESSING UPDATES
-For more than eight selected tracks, EQ/filter/model/compressor switch changes are processed one track per UI turn with visible progress. First-use EQ/filter/comp knob edits that require creating many processors use the same staged path. Stop playback before starting a bulk update; loading pauses if playback starts. Cancel or Escape stops after the current native operation, leaving completed changes in place. Each completed track has its own Undo step; repeat Undo to revert the completed batch. Ctrl+M also cancels before closing the mixer. Loading a native JSFX instance can still take several seconds; cancellation cannot interrupt that individual REAPER call.
+For more than eight selected tracks, EQ/filter/model/compressor switch changes are processed one track per UI turn with visible progress. First-use EQ/filter/comp knob edits that require creating many processors use the same staged path. Stop playback before starting a bulk update; loading pauses if playback starts. Cancel or Escape stops after the current native operation, leaving completed changes in place. Each completed track has its own Undo step; repeat Undo to revert the completed batch. Ctrl+M also cancels before closing the mixer. Loading a processor can still take several seconds; cancellation cannot interrupt that individual REAPER call.
 Initialization was consolidated into one block-level path without changing the circuit equations, oversampling defaults, or audio quality. Large stopped-project load tests do not establish real-time playback capacity. Active high-quality EQs remain CPU-intensive, especially on four-core computers. Use only the processors required by the mix; a session with 160 tracks is not evidence that this PC can run 160 active high-quality EQs in real time.
 
 
@@ -439,3 +704,9 @@ Values below the dial range park the needle left; the numeric readout retains
 the actual measurement. Integrated, Peak and Reset remain below the two dials.
 Post-master-fader measurement and audio processing are unchanged.
 The LUFS red arc indicates loudness, not true-peak clipping.
+
+Custom Stressor
+Right-click Comp and choose Stressor. Opto is 10:1. Try 30 ms attack, 50 ms release and DHP on.
+DHP reduces bass in the detector. 6k emphasizes the presence band in the detector. HP cuts bass in the audio at 60 Hz.
+D2 favors the second harmonic. D3 adds stronger third harmonic. Click the active color again for Clean.
+The updated curves change the sound of saved settings. Stressor reports 19 samples of latency to REAPER.

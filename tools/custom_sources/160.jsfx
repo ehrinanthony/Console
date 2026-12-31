@@ -1,0 +1,89 @@
+desc:Console Custom Comp - 160
+tags: dynamics compressor limiter
+slider1:300<10,3000,0.1>Threshold (mV RMS)
+slider2:4<1,120,0.01>Compression (ratio)
+slider3:0<-20,20,0.1>Output Gain (dB)
+slider4:2<0,2,1{Input,Output,Change}>Meter
+slider5:0<0,80,0.01>-Gain Reduction (dB)
+slider6:-40<-40,20,0.01>-Input (VU)
+slider7:-40<-40,20,0.01>-Output (VU)
+slider8:-100<-100,80,0.01>-Above Threshold (dB)
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// Original 160, reduced 208 detector and 200 log VCA. See custom_sources/README.md.
+ext_nodenorm=1;
+db=log(10)/20;
+ref=.775*exp(4*db);
+volts=ref*exp(18*db)*sqrt(2);
+inputRail=sqrt(2)*.775*exp(21*db);
+outputRail=sqrt(2)*.775*exp(26*db);
+refDB=log(ref)/db;
+slew=1-exp(-1/(.005*srate));
+release=1-exp(-240*db/srate);
+fastRate=1-exp(-1/(.000406*srate));
+dcRate=1-exp(-12.56637061436/srate);
+power=fast=outPower=biasL=biasR=0;
+threshold=log(slider1*.001)/db;
+slope=1-1/slider2;
+trim=slider3;
+
+// Smooth amplifier overload with a linear region through 95% of rated peak.
+function stage(v,rail) local(u) (
+  abs(v)<=.95*rail ? v : (
+    u=abs(v)/rail-.95;
+    v-(v<0 ? -1 : 1)*rail*u*u/(.1+u);
+  );
+);
+// Matched translinear branches with a small quiescent current.
+// Their difference is the signal, their sum couples residual mismatch.
+function imbalance(v) (
+  .00178*(sqrt(v*v+.0004)-.02);
+);
+@slider
+targetT=log(slider1*.001)/db;
+targetSlope=1-1/slider2;
+targetTrim=slider3;
+
+@sample
+threshold+=slew*(targetT-threshold);
+slope+=slew*(targetSlope-slope);
+trim+=slew*(targetTrim-trim);
+l=stage(spl0*volts,inputRail);
+r=stage(spl1*volts,inputRail);
+// Link at mean-square input, before any gain control or output trim.
+q=.5*(l*l+r*r);
+fastDelta=fastRate*(q-fast);
+// Current-limited charge fit. A steady sinusoid stays on the ordinary
+// RMS law. Bound the ratio on startup and after long stretches of silence.
+u=min(1000,max(0,(fast+.5*fastDelta)/max(power,.000000000000000001)-2));
+fast+=fastDelta;
+charge=(1+1.68*u*u/(29.8+u*u))/(1+u/19.15);
+power+=release*charge*(q-power);
+power<.000000000000000001 ? power=0;
+fast<.000000000000000001 ? fast=0;
+level=.5*log(max(power,.000000000000000001))/db;
+excess=level-threshold;
+reduction=slope*max(0,excess);
+// 6 mV/dB control port, positive control voltage attenuates.
+cv=.006*(reduction-trim);
+gain=exp(-db*cv/.006);
+l*=gain; r*=gain;
+errL=imbalance(l); errR=imbalance(r);
+biasL+=dcRate*(errL-biasL);
+biasR+=dcRate*(errR-biasR);
+abs(biasL)<.000000000000000001 ? biasL=0;
+abs(biasR)<.000000000000000001 ? biasR=0;
+l=stage(l+errL-biasL,outputRail);
+r=stage(r+errR-biasR,outputRail);
+spl0=l/volts; spl1=r/volts;
+
+outPower+=release*(.5*(l*l+r*r)-outPower);
+outPower<.000000000000000001 ? outPower=0;
+slider5=min(80,reduction);
+slider6=max(-40,min(20,level-refDB));
+slider7=max(-40,min(20,.5*log(max(outPower,.000000000000000001))/db-refDB));
+slider8=max(-100,min(80,excess));

@@ -1,0 +1,134 @@
+desc:Ehrin Console - Abbey Channel
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+slider1:0<0,1,1{Stereo,Mono}>Input
+slider2:0<-12,4,0.1>Spread (dB)
+slider3:0<-12,12,0.1>Input Gain (dB)
+slider4:0<0,2,1{Out,Compress,Limit}>Dynamics
+slider5:0<0,100,1>Hold
+slider6:1<1,6,1>Recovery
+slider7:0<-10,10,2>Treble (dB)
+slider8:0<-10,10,2>Bass (dB)
+
+slider9:0<0,64,0.000001>-Input Peak
+slider10:0<0,1,1{Channel,Meter Only}>-Abbey Mode
+slider11:0<0,64,0.000001>-Left Input Peak
+slider12:0<0,64,0.000001>-Right Input Peak
+
+@init
+slider9=0;
+meterLeft=0; meterRight=0; slider11=0; slider12=0;
+decay=exp(-1/(0.22*srate));
+// AE208 F1 ideal-buffer pole pairs. See Processing Notes for calibration.
+smooth=1-exp(-1/(0.005*srate));
+k=tan($pi*24.355752/srate);
+h0=1/(1+k/1.524091+k*k);
+h1=2*(k*k-1)*h0;
+h2=(1-k/1.524091+k*k)*h0;
+// Matched high poles. Fit symmetric numerator to analog magnitude at 18 kHz.
+pole=exp(-151912.128/srate);
+d1=-2*pole*cos(126231.694/srate);
+d2=pole*pole;
+ref=min(18000,srate*0.38);
+omega=2*$pi*ref/srate;
+ratio=ref/31435.311;
+response=1/sqrt((1-ratio*ratio)^2+(ratio/0.650093)^2);
+norm=1+d1+d2;
+mag=sqrt(((1+d2)*cos(omega)+d1)^2+((1-d2)*sin(omega))^2);
+b0=(norm-response*mag)/(2*(1-cos(omega)));
+b1=norm-2*b0;
+width=1; trim=1;
+gainDB=0; wet=0; detector=0; peakAge=0;
+// The release constants describe the return towards the resting control voltage.
+holdSamples=srate*0.001;
+attack=1-exp(-1/(srate*0.001));
+bassK=tan($pi*50/srate);
+trebleK=tan($pi*min(10000,srate*0.42)/srate);
+peakK=tan($pi*min(5000,srate*0.32)/srate);
+peakQ=0.78;
+lowG=1; highG=1; peakA=1;
+
+@slider
+side=slider1>0.5 ? 0 : 10^(slider2/20);
+gain=10^(slider3/20);
+bassTarget=10^(slider8/20);
+bellTarget=10^(max(0,slider7)/40);
+cutTarget=10^(min(0,slider7)/20);
+// Voltage reference 1.5 V / 13.875 V. Hold limits available gain.
+crossDB=20*log10(1.5/13.875);
+ceiling=13.5-33.5*slider5/100;
+seconds=slider6==1 ? 0.1 : slider6==2 ? 0.25 : slider6==3 ? 0.5 : slider6==4 ? 1 : slider6==5 ? 2 : 5;
+release=1-exp(-1/(srate*seconds));
+
+@block
+// Preserve the original combined meter and the existing mode parameter index.
+slider9=max(meterLeft,meterRight);
+slider11=meterLeft; slider12=meterRight;
+
+@sample
+width+=smooth*(side-width);
+trim+=smooth*(gain-trim);
+lowG+=smooth*(bassTarget-lowG);
+peakA+=smooth*(bellTarget-peakA);
+highG+=smooth*(cutTarget-highG);
+delta=(spl0-spl1)*0.5*(width-1);
+l=(spl0+delta)*trim;
+r=(spl1-delta)*trim;
+// Read after input trim and width, before colour, dynamics, EQ or fader.
+meterLeft=max(abs(l),meterLeft*decay);
+meterRight=max(abs(r),meterRight*decay);
+slider10<0.5 ? (
+// Smooth overload at the gain stage, with mild asymmetry. No hard clipping.
+l=l+0.002*l*l/(1+l*l);
+r=r+0.002*r*r/(1+r*r);
+l=l/sqrt(sqrt(1+(l/1.6)^4));
+r=r/sqrt(sqrt(1+(r/1.6)^4));
+// Two high-pass poles then two low-pass poles.
+v=h0*l+ha; ha=hb-2*h0*l-h1*v; hb=h0*l-h2*v;
+l=b0*v+la; la=lb+b1*v-d1*l; lb=b0*v-d2*l;
+v=h0*r+hc; hc=hd-2*h0*r-h1*v; hd=h0*r-h2*v;
+r=b0*v+lc; lc=ld+b1*v-d1*r; ld=b0*v-d2*r;
+
+// Ganged diode gain stage. Rectify the larger *output* of the two channels.
+// The static feedback factor R-1 gives a closed-loop slope of 1/R.
+enabled=slider4>0.5;
+wet+=smooth*(enabled-wet);
+mult=10^(gainDB/20);
+rectified=max(abs(l),abs(r))*mult;
+rectified>=detector ? (detector=rectified; peakAge=0;) : (
+ peakAge+=1;
+ peakAge>holdSamples ? detector=rectified;
+);
+outDB=20*log10(max(0.000000001,detector));
+feedback=slider4<1.5 ? 1 : 6;
+target=min(ceiling,max(-22,feedback*(crossDB-outDB)));
+enabled ? (
+ // Scale loop integration by its local feedback to preserve timing.
+ errorDB=target-gainDB;
+ speed=errorDB<0 ? attack : release;
+ gainDB+=speed*errorDB/(target==ceiling || target==-22 ? 1 : 1+feedback);
+) : gainDB+=smooth*(0-gainDB);
+vca=1+wet*(mult-1);
+l*=vca; r*=vca;
+
+// Mk I EQ: reciprocal bass shelf, proportional-bandwidth treble bell for
+// positive settings, high shelf for negative settings. TPT integrators.
+k=bassK/sqrt(lowG);
+g=k/(1+k);
+v=(l-bsl)*g; z=bsl+v; bsl=z+v; l+=(lowG-1)*z;
+v=(r-bsr)*g; z=bsr+v; bsr=z+v; r+=(lowG-1)*z;
+damp=1/(peakQ*peakA);
+g=1/(1+peakK*(peakK+damp));
+v=(pl1+peakK*(l-pl2))*g;
+u=pl2+peakK*v; pl1=2*v-pl1; pl2=2*u-pl2;
+l+=(peakA*peakA-1)*damp*v;
+v=(pr1+peakK*(r-pr2))*g;
+u=pr2+peakK*v; pr1=2*v-pr1; pr2=2*u-pr2;
+r+=(peakA*peakA-1)*damp*v;
+k=trebleK*sqrt(highG);
+g=k/(1+k);
+v=(l-tsl)*g; z=tsl+v; tsl=z+v; spl0=l+(highG-1)*(l-z);
+v=(r-tsr)*g; z=tsr+v; tsr=z+v; spl1=r+(highG-1)*(r-z);
+);

@@ -1,0 +1,78 @@
+// Numeric readouts in Console editors. All rectangles use screen pixels.
+// Only the graphics thread owns the input buffer. Write once on Enter.
+@init
+function ce_begin() local(k,len) (
+ ce_was=ce_edit;ce_written=0;
+ ce_pressed=(mouse_cap&1)&&!ce_down; ce_down=mouse_cap&1;
+ ce_pressed || mouse_wheel ? ce_edit=0;
+ ce_enter=ce_seen=0;
+ while(
+  k=gfx_getchar();
+  ce_edit && k>0 ? (
+   len=strlen(#ce_text);
+   k==27 ? ce_edit=0 :
+   k==13 || k==10 ? (
+    ce_selected ? ce_edit=0 : (
+     ce_enter=1; ce_valid=match("%f",#ce_text,ce_value);
+     !ce_valid && (matchi("%fk",#ce_text,ce_value)||matchi("%fkhz",#ce_text,ce_value)) ? (
+      ce_value*=1000;ce_valid=1;
+     );
+    );
+   ) : k==1 ? ce_selected=1 :
+   k==8 || k=='del' ? (
+    strcpy_substr(#ce_text,#ce_text,0,ce_selected ? 0 : max(0,len-1));
+    ce_selected=ce_error=0;
+   ) : ((k>=48 && k<=57)||k==45||k==43||k==46||k==44||k>=65&&k<=90||k>=97&&k<=122||k==58) ? (
+    ce_selected ? strcpy(#ce_text,"");
+    ce_selected=ce_error=0;
+    strlen(#ce_text)<24 ? strcat(#ce_text,sprintf(#ce_char,"%c",k==44?46:k));
+   );
+  );
+  k>0 && !ce_enter;
+ );
+);
+function ce_double(id) local(ok,now) (
+ now=time_precise();
+ ok=ce_last==id && now-ce_time<.5;
+ ce_last=ok ? 0 : id; ce_time=now;
+ ok;
+);
+function ce_field(id,n,x,y,w,h,lo,hi,step,factor,choices) local(over,v) (
+ over=mouse_x>=x && mouse_x<x+w && mouse_y>=y && mouse_y<y+h;
+ over && ce_pressed && ce_double(id) ? (
+  ce_edit=id;ce_selected=1;ce_error=0;
+  choices ? strcpy(#ce_text,#ce_choice) : sprintf(#ce_text,"%.8g",slider(n)*factor);
+ );
+ ce_edit==id ? (
+  ce_seen=1;ce_x=x;ce_y=y;ce_w=w;ce_h=h;
+  ce_enter ? (
+   choices ? (ce_valid=ce_found;v=ce_index;) : v=ce_value/factor;
+   ce_valid ? (
+    v=max(lo,min(hi,lo+step*floor((v-lo)/step+.5)));
+    slider(n)!=v ? (ce_written=n;slider(n)=v;slider_automate(2^(n-1));slider_automate(2^(n-1),1);ui_dirty=1;);
+    ce_edit=0;
+   ) : (ce_error=ce_selected=1;);
+  );
+ );
+ over;
+);
+function ce_option(n,index,s) local(a) (
+ slider(n)==index ? strcpy(#ce_choice,s);
+ ce_enter && (!stricmp(#ce_text,s) || (ce_valid && (match("%f",s,a)||match("%f %s",s,a,#ce_unit)||match("%f:1",s,a)) && ce_value==a)) ? (
+  ce_found=1;ce_index=index;
+ );
+);
+function ce_end() local(w,h,x,y) (
+ !ce_seen ? ce_edit=0;
+ ce_edit ? (
+  w=min(gfx_w,max(74,ce_w));h=min(gfx_h,max(18,ce_h));
+  x=max(0,min(gfx_w-w,ce_x+(ce_w-w)/2));y=max(0,min(gfx_h-h,ce_y+(ce_h-h)/2));
+  gfx_set(1,ce_error?.24:.84,ce_error?.18:.32,1);gfx_rect(x,y,w,h);
+  ce_selected ? gfx_set(.13,.32,.5,1) : gfx_set(.05,.06,.08,1);
+  gfx_rect(x+1,y+1,w-2,h-2);
+  gfx_setfont(8,"Arial",max(11,min(h*.74,2*w/(strlen(#ce_text)+2))));
+  gfx_set(1,1,1,1);gfx_x=x;gfx_y=y;
+  sprintf(#ce_draw,"%s%s",#ce_text,ce_selected?"":"|");
+  gfx_drawstr(#ce_draw,5,x+w,y+h);
+ );
+);

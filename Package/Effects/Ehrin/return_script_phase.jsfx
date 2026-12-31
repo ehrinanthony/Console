@@ -1,0 +1,71 @@
+desc:Script Phase (Console Return)
+tags:modulation stereo
+slider1:5<0,10,0.01>Speed
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// StageAmp Script Phase. Take the four shifted stages before the dry mixer.
+os=8;
+dt=1/(srate*os);
+smooth=1-exp(-100/srate);
+speed=5;
+left.timing=5.1; left.high=1;
+right.timing=1.5; right.high=0;
+left.gate=right.gate=3.4;
+link=1/3900000;
+bias=1/1058900;
+g10=.000015/dt;
+gc=.000000047/dt;
+gb=gc+bias+link;
+beta=.003/(1.7*1.7);
+g=gc+1/24000;
+lp=1-exp(-2*$pi*18000*dt);
+inputDen=480000+dt/.00000001;
+gateBias=5.1*.62*bias; gSquared=g*g;
+function oscillator() instance(timing,high,gate) local(rail,p,q) (
+  rail=high ? 7.5 : 1.5;
+  p=g10*timing+rail*conductance;
+  q=gc*gate+gateBias;
+  timing=(p*gb+link*q)*invDet;
+  gate=(ga*q+link*p)*invDet;
+  high ? (timing>=(5.1*470+7.5*150)/620 ? high=0;)
+       : (timing<=(5.1*470+1.5*150)/620 ? high=1;);
+  gate-3.4;
+);
+// Solve the square-law FET current directly, including the cutoff branch.
+function cell(x,a,biasCurrent) instance(cap) local(rhs,t,v) (
+  rhs=gc*(x-cap)-biasCurrent;
+  t=g*a-rhs;
+  v=t<=0 ? rhs/g : a-2*t/(g+sqrt(gSquared+4*beta*t));
+  cap=x-v;
+  min(2.4,max(-3.6,2*v-x));
+);
+function channel(x) instance(prev,inputCap,c1,c2,c3,c4,low1,low2) local(k,y,a,biasCurrent) (
+  k=0;
+  loop(os,
+    k+=1;
+    y=(prev+(x-prev)*k/os-inputCap)/inputDen;
+    inputCap+=y*dt/.00000001;
+    y=min(2.4,max(-3.6,y*470000));
+    a=this.oscillator();
+    biasCurrent=beta*max(0,a)^2;
+    y=c4.cell(c3.cell(c2.cell(c1.cell(y,a,biasCurrent),a,biasCurrent),a,biasCurrent),a,biasCurrent);
+    low1+=lp*(y-low1); low2+=lp*(low1-low2);
+  );
+  prev=x;
+  low2;
+);
+
+@slider
+target=slider1;
+
+@sample
+speed+=(target-speed)*smooth;
+conductance=1/(10000+460000*(100^(1-speed/10)-1)/99);
+ga=g10+conductance+link;
+invDet=1/(ga*gb-link*link);
+spl0=left.channel(spl0);
+spl1=right.channel(spl1);

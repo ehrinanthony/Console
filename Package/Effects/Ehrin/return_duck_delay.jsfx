@@ -1,0 +1,92 @@
+desc:Console Effect - Duck Delay
+slider1:1<0,1,1{Manual,Sync}>-Tempo
+slider2:120<30,300,0.1>-Manual BPM
+slider3:3<0,6,1{1/16,1/8,1/8 Dotted,1/4,1/4 Dotted,1/2,1/2 Dotted}>-Division
+slider4:30<0,85,0.1>-Feedback (%)
+slider5:6500<1500,16000,1>-Damping (Hz)
+slider6:-42<-70,-10,0.1>-Threshold (dB)
+slider7:80<0,500,1>-Hold (ms)
+slider8:180<10,1000,1>-Release (ms)
+slider9:-80<-80,0,0.1>-Input (dB)
+slider10:1<0,1,0.001>-Return Gain
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+@init
+size=min(4193792,floor(srate*6.1)+4);
+ui_history=16; left=1024; right=left+size;
+beats=0; beats[0]=.25; beats[1]=.5; beats[2]=.75; beats[3]=1;
+beats[4]=1.5; beats[5]=2; beats[6]=3;
+attack=exp(-5000/srate); fall=exp(-125/srate); gain=1;
+slew=1-exp(-1/(srate*.03));
+function panel_config() (
+fb=slider4*.01;
+lp=exp(-2*$pi*min(slider5,srate*.45)/srate);
+threshold=10^(slider6/20); hold=slider7*.001*srate;
+release=1-exp(-1000/(srate*slider8));
+);
+@slider
+panel_config();
+@block
+ui_dirty ? (ui_dirty=0;panel_config(););
+bpm=max(30,min(300,slider1 && tempo>0 ? tempo : slider2));
+target=min(size-2,60*srate*beats[slider3]/bpm);
+length==0 ? length=target;
+slider9=max(-80,min(0,20*log10(max(.00001,blockpeak)))); blockpeak=0;
+slider10=gain;
+@sample
+peak=max(abs(spl0),abs(spl1));
+a=peak>env ? attack : fall; env=a*env+(1-a)*peak;
+blockpeak=max(blockpeak,env);
+env>threshold ? remaining=hold : remaining>0 ? remaining-=1;
+env>threshold || remaining>0 ? gain=0 : gain+=release*(1-gain);
+length+=slew*(target-length); whole=floor(length); frac=length-whole;
+j=pos-whole; j<0 ? j+=size; k=j==0 ? size-1 : j-1;
+l=lp*l+(1-lp)*(left[j]*(1-frac)+left[k]*frac);
+r=lp*r+(1-lp)*(right[j]*(1-frac)+right[k]*frac);
+// Duck the return only, so repeats continue circulating under the vocal.
+left[pos]=spl0+l*fb; right[pos]=spl1+r*fb;
+pos+=1; pos>=size ? pos=0;
+spl0=l*gain; spl1=r*gain;
+ui_high=max(ui_high,env);
+(ui_frames+=1)>=srate*.003 ? (
+ ui_slot=ui_history+ui_ptr;ui_slot[0]=max(0,min(1,1+log10(max(.0001,ui_high))/4));ui_slot[500]=gain;
+ ui_ptr=(ui_ptr+1)%408;ui_frames=ui_high=0;
+);
+
+@gfx 900 478
+ui_start(900,478,"Duck Delay",0xefba45);
+box(18,54,864,174,0x16191d);
+ui_i=0;loop(9,stroke(42+102*ui_i,89,42+102*ui_i,211,ui_grid);ui_i+=1;);
+ui_i=0;loop(5,stroke(42,90+30*ui_i,858,90+30*ui_i,ui_grid);ui_i+=1;);
+label(32,60,90,24,"Input",1,ui_dim);label(123,60,130,24,"Return Gain",1,ui_accent);
+ui_i=0;ui_p=ui_history+ui_ptr;
+loop(408,
+ ui_b=ui_p[0]*120;
+ box(42+2*ui_i,210-ui_b,2,ui_b,0x536070);
+ ui_b=ui_p[500]*120;
+ ui_i ? stroke(40+2*ui_i,210-ui_a,42+2*ui_i,210-ui_b,ui_accent);
+ ui_a=ui_b;ui_p+=1;ui_p>=ui_history+408 ? ui_p=ui_history; ui_i+=1;
+);
+ui_t=90-1.5*slider6;stroke(42,ui_t,858,ui_t,ui_yellow);
+sprintf(#ui_s,"Threshold   %.1f dB",slider6);label(664,60,198,24,#ui_s,1,ui_yellow);
+ce_field(100+6,6,ui_x+664*ui_z,ui_y+60*ui_z,198*ui_z,24*ui_z,-70,-10,.1,1,0);
+ui_click&&inside(42,90,816,120) ? ui_drag=90;
+ui_drag==90 ? put(6,max(-70,min(-10,floor((90-uy)/1.5*10+.5)*.1)));
+key(18,241,100,38,"Sync",slider1) ? put(1,1-slider1);
+sprintf(#ui_bpm,"%.1f BPM",bpm);label(120,241,126,38,#ui_bpm,2,ui_text);
+!slider1 ? ce_field(102,2,ui_x+120*ui_z,ui_y+241*ui_z,126*ui_z,38*ui_z,30,300,.1,1,0);
+key(250,241,86,38,"1/16",slider3==0) ? put(3,0);
+key(341,241,86,38,"1/8",slider3==1) ? put(3,1);
+key(432,241,86,38,"1/8 D",slider3==2) ? put(3,2);
+key(523,241,86,38,"1/4",slider3==3) ? put(3,3);
+key(614,241,86,38,"1/4 D",slider3==4) ? put(3,4);
+key(705,241,86,38,"1/2",slider3==5) ? put(3,5);
+key(796,241,86,38,"1/2 D",slider3==6) ? put(3,6);
+dial(2,90,382,45,"Manual BPM","%.1f",30,300,0.1,0,120);
+dial(4,234,382,45,"Feedback","%.1f%%",0,85,0.1,0,30);
+dial(5,378,382,45,"Damping","%.0f Hz",1500,16000,1,1,6500);
+dial(6,522,382,45,"Threshold","%.1f dB",-70,-10,0.1,0,-42);
+dial(7,666,382,45,"Hold","%.0f ms",0,500,1,0,80);
+dial(8,810,382,45,"Release","%.0f ms",10,1000,1,1,180);
+ui_end();

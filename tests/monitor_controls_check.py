@@ -13,7 +13,7 @@ gfx=setmetatable({},{__index=function()return noop end})
 state=0;adjusted=0;hits={}
 R={GetTrackGUID=function()return 'track'end,
  GetMediaTrackInfo_Value=function(t,key)assert(key=='I_RECMON');return state end,
- SetMediaTrackInfo_Value=function(t,key,v)assert(key=='I_RECMON');state=v end,
+ SetTrackUIInputMonitor=function(t,v,flags)assert(flags==3);state=v end,
  TrackList_AdjustWindows=function()adjusted=adjusted+1 end}
 A={R=R,text=noop,hit=function(item,x,y,w,h)item.x=x;item.y=y;item.w=w;item.h=h;hits[#hits+1]=item end}
 ''')
@@ -39,8 +39,8 @@ source=(p/'ui80.lua').read_text()
 block=source[source.rindex('return function(t,x,y,w,scale,master,height)'):]
 lua.execute("""
 local noop=function()end
-panel=noop;loudness=noop;output=noop;compressor=noop;eqcell=noop;text=noop;param=noop;value=noop;toggle=noop;phase=noop;color_switch=noop;eq=noop;hp=noop;eqbuttons=noop;utilities=noop;pan=noop;muteSolo=noop;name=noop
-E={is_bus=function(t)return t=='bus'end};buttons={}
+drawLevel=noop;instrument=noop;panel=noop;loudness=noop;output=noop;compressor=noop;eqcell=noop;text=noop;param=noop;value=noop;toggle=noop;phase=noop;color_switch=noop;eq=noop;hp=noop;eqbuttons=noop;utilities=noop;pan=noop;muteSolo=noop;name=noop
+E={is_bus=function(t)return t=='bus'end,read80=function()return 0 end};buttons={}
 function button(t,key,label,x,y,w,h,on,click)buttons[#buttons+1]={key=key,x=x,y=y,w=w,h=h,click=click}end
 function route(t,x,y,w)routeY=y end
 """)

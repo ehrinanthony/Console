@@ -1,0 +1,84 @@
+desc:Console Effect - Exciter (Wet Only)
+// Parallel return of the Console 204 stages. No direct signal.
+// Independent behavioral study of the Aphex Model 204. See docs/Exciter-204.md.
+tags: dynamics harmonic stereo
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+slider1:50<0,100,0.1>-Big Bottom Drive (%)
+slider2:110<50,190,1>-Big Bottom Tune (Hz)
+
+slider3:3000<800,6000,10>-Exciter Tune (Hz)
+slider4:20<0,100,0.1>-Exciter Harmonics (%)
+
+slider5:1<0,1,1{Out,In}>-Big Bottom In
+slider6:1<0,1,1{Out,In}>-Aural Exciter In
+
+@init
+smooth=1-exp(-1/(0.008*srate));
+attack=1-exp(-1/(0.006*srate));
+release=1-exp(-1/(0.145*srate));
+fast=1-exp(-1/(0.00045*srate));
+fall=1-exp(-1/(0.009*srate));
+slow=1-exp(-1/(0.038*srate));
+ready=0;
+
+// Two independent parallel returns. Integrator states stay continuous on retuning.
+function bottom(x) instance(s1 s2 env) local(bp lp wet mag gain) (
+  bp=(s1+gl*(x-s2))*al;
+  lp=s2+gl*bp;
+  s1=2*bp-s1;
+  s2=2*lp-s2;
+  wet=lp+0.78*bp;
+  mag=abs(wet)*drive;
+  env+=(mag-env)*(mag>env ? attack : release);
+  gain=drive/sqrt(1+5*env);
+  wet*gain
+);
+
+// Integrate an asymmetric saturator over each sample interval.
+// The divided difference of sqrt(1+x*x) is rationalized for small steps.
+function excite(x) instance(s1 s2 quick avg prev dc) local(bp hp mag transient u core even harm) (
+  bp=(s1+gh*(x-s2))*ah;
+  hp=x-s2-(1.41421356+gh)*bp;
+  s1=2*bp-s1;
+  s2+=2*gh*bp;
+  mag=abs(hp);
+  quick+=(mag-quick)*(mag>quick ? fast : fall);
+  avg+=slow*(quick-avg);
+  transient=max(0,quick-avg)/(0.003+quick);
+  u=hp*8;
+  core=(u+prev)/(sqrt(1+u*u)+sqrt(1+prev*prev));
+  even=abs(u-prev)>0.0001 ? ((u*abs(u)-prev*abs(prev))*0.5/(u-prev)) : abs((u+prev)*0.5);
+  harm=(core-0.5*(u+prev)+0.32*even)*(0.08+0.92*transient)*(0.1+0.9*rich)*0.125;
+  prev=u;
+  dc+=dcRate*(harm-dc);
+  hp+0.48*bp+harm-dc
+);
+dcRate=1-exp(-2*$pi*500/srate);
+
+@slider
+td=exp((slider1-50)*0.027725887);
+tl=tan($pi*slider2/srate);
+th=tan($pi*min(slider3,srate*0.42)/srate);
+tb=slider5;
+te=slider6;
+tr=slider4*0.01;
+ready==0 ? (
+  drive=td; gl=tl; gh=th; bass=tb; air=te; rich=tr; ready=1;
+);
+
+@sample
+drive+=smooth*(td-drive);
+gl+=smooth*(tl-gl);
+gh+=smooth*(th-gh);
+rich+=smooth*(tr-rich);
+bass+=smooth*(tb-bass);
+air+=smooth*(te-air);
+bass<0.000000000001 ? bass=0;
+air<0.000000000001 ? air=0;
+al=1/(1+gl*(1.41421356+gl));
+ah=1/(1+gh*(1.41421356+gh));
+spl0=bass*l.bottom(spl0)+air*lh.excite(spl0);
+spl1=bass*r.bottom(spl1)+air*rh.excite(spl1);

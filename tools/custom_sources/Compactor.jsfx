@@ -1,0 +1,62 @@
+desc:Compactor
+tags: compressor stereo limiter
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+slider1:0<0,48,0.1>Low (dB)
+slider2:0<-48,0,0.1>High (dB)
+slider3:0<-48,0,0.1>Limit (dBFS)
+slider4:0<0,48,0.01>-Boost (dB)
+slider5:0<0,48,0.01>-Cut (dB)
+slider6:0<0,96,0.01>-Limiting (dB)
+
+@init
+delay=ceil(.003*srate);
+pdc_delay=delay;
+pdc_bot_ch=0;
+pdc_top_ch=2;
+memset(0,0,2*delay);
+pos=env=lift=cut=makeup=hold=slope=remaining=0;
+lim=1;
+fall=exp(-1/(.08*srate));
+slew=1-exp(-1/(.007*srate));
+attack=1-exp(-1/(.003*srate));
+recover=1-exp(-1/(.105*srate));
+meter_fall=exp(-1/(.14*srate));
+function soft(x) (5*log10(1+10^(x/5)););
+@slider
+ceiling=10^(slider3/20);
+@sample
+// Stereo-linked upward compression rolls off between -64 and -86 dBFS.
+peak=max(abs(spl0),abs(spl1));
+env=max(peak,env*fall);
+db=20*log10(max(.000001,env));
+boost=slider1>0 ? .8*max(0,min(1,(db+86)/22))*(slider1-soft(db+slider1)+soft(db)) : 0;
+lift+=slew*(boost-lift);
+target=.75*max(0,db+lift-slider2);
+cut+=(target-cut)*(target>cut ? attack : recover);
+makeup+=slew*(-.48*slider2-makeup);
+gain=10^((lift+makeup-cut)/20);
+
+// Ramp down before each peak reaches the delayed output.
+need=min(1,ceiling/max(.000000001,peak*gain));
+need<lim ? (
+  step_down=(lim-need)/delay;
+  step_down>slope ? (slope=step_down;remaining=delay;);
+  hold=delay;
+);
+remaining>0 ? (
+  lim=max(0,lim-slope);
+  remaining-=1;
+  remaining<=0 ? slope=0;
+) : hold>0 ? hold-=1 : lim+=(1-lim)*(1-fall);
+l=pos[0]; r=pos[delay];
+pos[0]=spl0*gain; pos[delay]=spl1*gain;
+pos+=1; pos>=delay ? pos=0;
+// Guard the sample ceiling even when the user lowers it during playback.
+safe=min(lim,ceiling/max(.000000001,max(abs(l),abs(r))));
+spl0=l*safe; spl1=r*safe;
+slider4=lift;
+slider5=cut;
+slider6=max(slider6*meter_fall,-20*log10(max(.00000001,safe)));

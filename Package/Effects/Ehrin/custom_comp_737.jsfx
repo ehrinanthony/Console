@@ -1,0 +1,580 @@
+desc:Console Comp - 737
+// Generated from 737_response.jsfx by tools/custom_modules.py
+options:maxmem=65536
+slider1:0<0,1,1{Line,Mic}>-Input
+slider2:5<0,10,0.01>-Gain
+slider3:0<0,1,1{Off,On}>-High Gain
+slider4:0<0,1,1{Off,On}>-Phase
+slider5:0<0,1,1{Off,On}>-Pad
+slider6:0<0,1,1{Off,On}>-Filter
+slider7:7<0,10,0.01>-High Pass
+slider8:5<0,10,0.01>-Threshold
+slider9:3<0,10,0.01>-Ratio
+slider10:2.5<0,10,0.01>-Attack
+slider11:7.5<0,10,0.01>-Release
+slider12:0<0,1,1{Off,On}>-EQ Before Compressor
+slider13:1<0,1,1{Off,On}>-Stereo Link
+slider14:1<0,1,1{Off,On}>-GR Meter
+slider15:0<0,1,1{Off,On}>-Fast Attack
+slider16:1<0,1,1{Off,On}>-Compressor
+slider17:5<0,10,0.01>-Bass Gain
+slider18:1<0,3,1{15 Hz,30 Hz,60 Hz,150 Hz}>-Bass Frequency
+slider19:5<0,10,0.01>-Low Mid Gain
+slider20:0<0,1,1{Off,On}>-Low Mid Q
+slider21:0<0,1,1{Off,On}>-Low Mid x10
+slider22:5<0,10,0.01>-Low Mid Frequency
+slider23:5<0,10,0.01>-High Mid Gain
+slider24:0<0,1,1{Off,On}>-High Mid Q
+slider25:0<0,1,1{Off,On}>-High Mid x10
+slider26:5<0,10,0.01>-High Mid Frequency
+slider27:5<0,10,0.01>-Treble Gain
+slider28:2<0,3,1{10 kHz,15 kHz,20 kHz,32 kHz}>-Treble Frequency
+slider29:0<0,1,1{Off,On}>-Mids To Sidechain
+slider30:1<0,1,1{Off,On}>-EQ
+slider31:5<0,10,0.01>-Output
+slider32:1<0,1,1{Off,On}>-Power
+slider33:0<0,64,0.0001>-Gain Reduction (dB)
+
+slider34:0<0,126,1>-Console detector pair offset
+options:want_all_kb
+import console_entry.jsfx-inc
+filename:0,custom_comp_737.png
+@init
+// Normal detector at 0, primary fast detector at 323, recovery at 646.
+// Secondary fast coefficients occupy 34490..34919. FIR histories start at 35000.
+// Detector tables use 37000..53397 and 55000..63197.
+// Output trim at 708. Preamp and EQ tables start at 1411 and 1600.
+handle=file_open("737_curves.txt");
+ready=handle>=0 ? file_mem(handle,0,34920)==34920 : 0;
+handle>=0 ? file_close(handle);
+
+db=log(10)/20;
+hp=1-exp(-2*$pi*2.054489/srate);
+hp2=1-exp(-2*$pi*.8606803/srate);
+postHP=1-exp(-2*$pi*1.3922417/srate);
+biasHP=1-exp(-2*$pi*.602683/srate);
+lp=1-exp(-2*$pi*277.58759/srate);
+period=max(1,floor(srate/4000+.5));dt=1000*period/srate;
+left.gain=right.gain=1;
+smooth=1-exp(-1/(.002*srate));
+function interp(p,x) local(i) (
+ i=floor(x);
+ tab[p+i]+(x-i)*(tab[p+i+1]-tab[p+i]);
+);
+// Transform fitted continuous pole/zero pairs to the session sample rate.
+function design(p) instance(b0,b1,b2,a1,a2) local(k,u,v,c,d,g) (
+ k=srate/$pi*freqscale;
+ u=exp(tab[p+1])*k; v=exp(tab[p+2])*k*k;
+ c=exp(tab[p+3])*k; d=exp(tab[p+4])*k*k;
+ g=exp(tab[p]*db)/(1+c+d);
+ b0=g*(1+u+v);b1=g*2*(1-v);b2=g*(1-u+v);
+ a1=2*(1-d)/(1+c+d);a2=(1-c+d)/(1+c+d);
+);
+function process(x) instance(b0,b1,b2,a1,a2,x1,x2,y1,y2) local(y) (
+ y=b0*x+b1*x1+b2*x2-a1*y1-a2*y2;
+ x2=x1;x1=x;y2=y1;y1=y;y;
+);
+function coeffs(p) instance(first,second) (
+ first.design(p);second.design(p+5);
+);
+function applypair(x) instance(first,second) (
+ second.process(first.process(x));
+);
+// Keep the 0.5-division gain anchors separate so their poles remain stable.
+function setup(p,f,g) instance(aa,ab,ba,bb,fw,gw,wet) local(n,t,curve,center) (
+ n=floor(f);fw=f-n;
+ // Translate adjacent mid-band filters to the measured center before crossfading.
+ curve=p>=3280 && p<12520 ? 33865 : p>=12520 && p<21760 ? 33966 : 0;
+ curve && fw>0 ? (
+  center=interp(curve,10*f);
+  freqscale=exp(tab[curve+10*n]-center);
+ );
+ t=2*g;wet=g!=5;
+ p+=210*n+10*floor(t);gw=t-floor(t);
+ aa.coeffs(p);gw>0 ? ab.coeffs(p+10);
+ fw>0 ? (
+  curve ? freqscale=exp(tab[curve+10*n+10]-center);
+  ba.coeffs(p+210);gw>0 ? bb.coeffs(p+220););
+ freqscale=1;
+);
+function band(x) instance(aa,ab,ba,bb,fw,gw,wet) local(a,b) (
+ wet ? (
+  a=aa.applypair(x);gw>0 ? a+=gw*(ab.applypair(x)-a);
+  fw>0 ? (
+   b=ba.applypair(x);gw>0 ? b+=gw*(bb.applypair(x)-b);
+   a+=fw*(b-a);
+  );
+  x=a;
+ );
+ x;
+);
+function configure() instance(low,high,mid1,mid2,fa,fb,mic,fc,fd,gfrac,ffrac) local(extra,hi,idx) (
+ // The high-pass corner depends on both input gain and cutoff.
+ freqscale=1;
+ idx=32710+105*min(9,floor(slider2))+5*min(19,floor(2*slider7));
+ gfrac=slider2-min(9,floor(slider2));
+ ffrac=2*slider7-min(19,floor(2*slider7));
+ fa.design(idx);fb.design(idx+5);fc.design(idx+105);fd.design(idx+110);
+ // The upper bands use separate fits near Nyquist for 44.1, 48 and 96 kHz.
+ extra=srate<46000 ? 21770 : srate>=70000 ? 27240 : 0;
+ low.setup(1600,slider18,slider17);
+ high.setup(extra ? extra : 2440,slider28,slider27);
+ mid1.setup(3280+2310*(slider20+2*slider21),slider22,slider19);
+ hi=extra && slider25 ? extra+840 : 12520+4620*slider25;
+ mid2.setup(hi+2310*slider24,slider26,slider23);
+ mic.coeffs(extra ? extra+5460 : 21760);
+);
+function front(x) instance(dc,dc2,bass,fa,fb,mic,fc,fd,gfrac,ffrac) local(a,b) (
+ dc+=hp*(x-dc);x-=dc;dc2+=hp2*(x-dc2);x-=dc2;bass+=lp*(x-bass);
+ x=.978908965*x+.014137208*bass;
+ // Asymmetric transfer before compression, bounded outside calibrated levels.
+ x+=min(9,x*x)*(-.00534763+.00067317*x);
+ slider1 ? x=mic.applypair(x);
+ slider6 ? (a=fa.process(x);a+=ffrac*(fb.process(x)-a);
+  b=fc.process(x);b+=ffrac*(fd.process(x)-b);
+  x=a+gfrac*(b-a););
+ x;
+);
+function mids(x) instance(mid1,mid2) (mid2.band(mid1.band(x)););
+function equalize(x) instance(low,high) (
+ slider30 ? (
+  x=high.band(low.band(x));
+  !slider29 ? x=this.mids(x);
+ );
+ x;
+);
+// Rectify after the sidechain filters. Feedback follows the optical gain.
+// The level curve saturates before the timing circuit integrates the signal.
+// Polyphase interpolation at 1/4, 1/2 and 3/4 sample offsets.
+// The mirrored ring is newest first. The integer phase is the center sample.
+// Build six amplitude tables once, with higher resolution near silence.
+j=0;
+loop(6,
+ k=0;
+ loop(4098,
+  z=k<=2048 ? k/16384 : .125+(k-2048)/256;
+  lut=j<4 ? 37000+j*4100 : 55000+(j-4)*4100;
+  diode=j<4 ? 34272+j*23 : 34865+(j-4)*23;
+  lut[k]=z<exp(-48*db) ? exp(tab[diode]+48*db)*z
+          : exp(interp(diode,min(21.99999,(log(z)/db+48)/3)));
+  k+=1;
+ );
+ j+=1;
+);
+function rectify(z,cfg*) local(neg) (
+ neg=z<0;z=abs(z);
+ interp(cfg.rectBase+4100*neg,z<=.125 ? 16384*z : min(4096,2048+256*(z-.125)));
+);
+// Fast attack feeds the attenuated signal into the sidechain filters.
+// Their state carries through zero crossings as gain changes within a cycle.
+function follow(x,cfg*) instance(inGain,midGain,outGain,f1,f2,f3,f4) (
+ x*=inGain;
+ f1+=cfg.side*(x-f1);x=(x-f1)*midGain;
+ f2+=cfg.side2*(x-f2);x-=f2;
+ f3+=cfg.side3*(x-f3);f4+=cfg.side4*(x-f4);
+ rectify((x+cfg.tiltA*f3+cfg.tiltB*f4)*outGain,cfg);
+);
+// Both detectors receive the same oversampled waveform.
+function fastDetect(x,buf,other*) instance(total) local(p,u,v,w) (
+ p=buf+detPos;
+ p[0]=p[32]=x;
+ u=mem_multiply_sum(1250,p,32);
+ v=mem_multiply_sum(1282,p,32);
+ w=mem_multiply_sum(1314,p,32);
+ total+=.25*(this.follow(p[16],primary)+this.follow(u,primary)+this.follow(v,primary)+this.follow(w,primary));
+ other.total+=.25*(other.follow(p[16],secondary)+other.follow(u,secondary)+other.follow(v,secondary)+other.follow(w,secondary));
+);
+function setLoop(g,cfg*) instance(inGain,midGain,outGain,feedback) (
+ slider15 ? (
+  inGain=exp(-db*g*cfg.fbAmount*cfg.loopFraction);
+  midGain=exp(-db*g*cfg.fbAmount*(cfg.postFraction-cfg.loopFraction));
+  outGain=cfg.detGain*exp(-db*g*cfg.fbAmount*(1-cfg.postFraction));
+ ) : feedback=cfg.detGain*exp(-db*g*cfg.fbAmount);
+);
+function detect(x,buf,cfg*) instance(sc1,sc2,sc3,sc4,total,feedback) local(p) (
+ sc1+=cfg.side*(x-sc1);x-=sc1;
+ sc2+=cfg.side2*(x-sc2);x-=sc2;
+ sc3+=cfg.side3*(x-sc3);sc4+=cfg.side4*(x-sc4);
+ x+=cfg.tiltA*sc3+cfg.tiltB*sc4;
+ p=buf+detPos;
+ p[0]=p[32]=x;
+ total+=.25*(rectify(p[16]*feedback,cfg)
+             +rectify(mem_multiply_sum(1250,p,32)*feedback,cfg)
+             +rectify(mem_multiply_sum(1282,p,32)*feedback,cfg)
+             +rectify(mem_multiply_sum(1314,p,32)*feedback,cfg));
+);
+function integrate(reduction,cfg*) instance(total,drive,cap) local(base,tau,slew) (
+ drive+=cfg.detRate*(cfg.driveScale*total-drive);
+ total=0;
+ // The time constants vary with the detector voltage and the incoming level.
+ base=cfg.model+(drive>cap ? 161 : 187);
+ slew=cfg.slewBase+(drive>cap ? 0 : 13);
+ tau=(drive>cap ? cfg.chargeTime : cfg.bleedTime)*exp(interp(base,min(12,2*cap))+interp(base+13,min(12,2*drive))
+    +interp(slew,min(12,2*abs(drive-cap)))+interp(slew+26,min(12,.6*reduction)));
+ cap+=(1-exp(-4*dt*log(1+.25/tau)))*(drive-cap);
+ cap;
+);
+// The optical output depends on recent changes in attenuation.
+// Keep this bounded correction outside the feedback loop.
+function bend(x) ( x/(abs(x)+.5); );
+function contour(g) instance(env1,env5,env20,env90) local(a,b,c,d,v,lim,adj,i) (
+ env1+=coef1*(g-env1);env5+=coef5*(g-env5);
+ env20+=coef20*(g-env20);env90+=coef90*(g-env90);
+ a=bend(g-env1);b=bend(g-env5);c=bend(g-env20);d=bend(g-env90);
+ v=g/(g+3);
+ feat[0]=a;feat[1]=b;feat[2]=c;feat[3]=d;
+ feat[4]=abs(a);feat[5]=abs(b);feat[6]=abs(c);feat[7]=abs(d);
+ feat[8]=a*c;feat[9]=b*d;feat[10]=a*a;feat[11]=b*b;feat[12]=c*c;
+ feat[13]=d*d;feat[14]=a*d;feat[15]=b*c;
+ adj=mem_multiply_sum(feat,w0,16)+v*(mem_multiply_sum(feat,w1,16)+v*mem_multiply_sum(feat,w2,16));
+ lim=min(.5*g,1.25);
+ g+max(-lim,min(lim,adj));
+);
+function optical(x,cfg*) instance(gr,light,gain,inc,feedback,meter) local(v,goal,delta,tau) (
+ v=x-1;
+ goal=cfg.cellScale*log(1+cfg.shape*.5*(v+sqrt(v*v+cfg.softness)));
+ goal*=exp(interp(cfg.model+119,min(14.999999,.5*goal)));
+ // No optical attenuation at zero detector current.
+ goal*=min(1,4*x);
+ // The gain cell retains its own state as detector voltage falls.
+ // Measured recovery rates are indexed every 0.5 dB of attenuation.
+ light=max(goal,light-cfg.relRate*interp(646,min(60,2*light)));
+ // The cell moves at different speeds for small and large changes.
+ delta=light-gr;
+ tau=cfg.opticalTime*exp(interp(cfg.model+135,min(12,max(0,2+.5*delta)))
+                  +interp(cfg.model+148,min(12,.5*gr))
+                  +interp(cfg.model+289,min(16,4*gr))
+                  +interp(cfg.model+306,min(16,max(0,4*delta))));
+ gr+=(1-exp(-4*dt*log(1+.25/tau)))*delta;
+ meter=slider15 ? gr : this.contour(gr);
+ this.setLoop(gr,cfg);
+);
+function rate(p,cfg*) local(tau) (
+ tau=exp(interp(cfg.model+p,slider10));
+ 1-exp(-4*dt*log(1+.25/tau));
+);
+
+// Split the DC blocking poles across the gain stage.
+pdc_bot_ch=0;pdc_top_ch=2;pdc_delay=16;detPos=0;tick=16+period-1;
+coef1=1-exp(-dt);coef5=1-exp(-dt/5);
+coef20=1-exp(-dt/20);coef90=1-exp(-dt/90);
+feat=54000;w0=54016;w1=54032;w2=54048;
+@slider
+i=0;
+loop(16,
+ pos=34374+7*i;
+ w0[i]=tab[pos]+.2*(tab[pos+3]*(slider9-5)+tab[pos+4]*(slider10-5)
+         +tab[pos+5]*(slider8-5)+tab[pos+6]*(slider11-5));
+ w1[i]=tab[pos+1];w2[i]=tab[pos+2];
+ i+=1;
+);
+left.configure();right.configure();
+// Each attack mode has its own measured sidechain and timing curves.
+primary.model=slider15*323;
+primary.rectBase=37000+8200*slider15;
+// Sidechain poles and low-frequency response by attack mode.
+primary.poleBase=34364+5*slider15;
+primary.loopFraction=tab[34486];
+primary.sideRate=slider15 ? 4*srate : srate;
+primary.side=1-exp(-2*$pi*tab[primary.poleBase]/primary.sideRate);
+primary.side2=1-exp(-2*$pi*tab[primary.poleBase+1]/primary.sideRate);
+primary.side3=1-exp(-2*$pi*tab[primary.poleBase+2]/primary.sideRate);
+primary.side4=1-exp(-2*$pi*260/primary.sideRate);
+primary.tiltA=tab[primary.poleBase+3];primary.tiltB=tab[primary.poleBase+4];
+primary.slewBase=1130+52*slider15;
+primary.fastWeight=1/(1+.6*slider10*slider10);
+primary.driveScale=exp(slider15*tab[34488]+primary.fastWeight*interp(primary.model+235,slider9)+interp(primary.model+23,slider9)+interp(primary.model+45,slider10)+interp(primary.model+213,slider8))/period;
+// Threshold curves include measured offsets every 0.1 knob increment.
+primary.thOffset=interp(34068+102*slider15,10*slider8)+interp(1050+40*slider15,max(0,10*slider8-65));
+primary.detGain=exp(interp(primary.model+56,slider8)+(.176+primary.thOffset+slider15*tab[34487])*db);
+// Measured recovery is almost linear at the short end.
+// Slow normal attack imposes a lower bound even at minimum release.
+primary.relRate=dt/max(interp(primary.model+257,2*slider11),interp(primary.model+278,slider10));
+primary.shape=exp(tab[primary.model+78]);primary.cellScale=exp(tab[primary.model+79]);
+primary.fbAmount=exp(tab[primary.model+83]);primary.softness=exp(2*tab[primary.model+118]);
+primary.chargeTime=exp(interp(primary.model+34,slider10)+primary.fastWeight*interp(primary.model+224,slider9));primary.bleedTime=exp(interp(primary.model+85,slider10));
+primary.opticalTime=exp(interp(primary.model+96,slider10)+primary.fastWeight*interp(primary.model+246,slider9));primary.detRate=rate(107,primary);
+primary.postFraction=tab[34489];
+slider15 ? (
+// The secondary detector applies feedback around the first filter pole.
+// Its filter state and optical response are independent of the primary detector.
+secondary.model=34490;
+secondary.rectBase=55000;
+// Sidechain poles and low-frequency response by attack mode.
+secondary.poleBase=34911;
+secondary.loopFraction=tab[34916];
+secondary.sideRate=slider15 ? 4*srate : srate;
+secondary.side=1-exp(-2*$pi*tab[secondary.poleBase]/secondary.sideRate);
+secondary.side2=1-exp(-2*$pi*tab[secondary.poleBase+1]/secondary.sideRate);
+secondary.side3=1-exp(-2*$pi*tab[secondary.poleBase+2]/secondary.sideRate);
+secondary.side4=1-exp(-2*$pi*260/secondary.sideRate);
+secondary.tiltA=tab[secondary.poleBase+3];secondary.tiltB=tab[secondary.poleBase+4];
+secondary.slewBase=34813;
+secondary.fastWeight=1/(1+.6*slider10*slider10);
+secondary.driveScale=exp(slider15*tab[34919]+secondary.fastWeight*interp(secondary.model+235,slider9)+interp(secondary.model+23,slider9)+interp(secondary.model+45,slider10)+interp(secondary.model+213,slider8))/period;
+// Threshold curves include measured offsets every 0.1 knob increment.
+secondary.thOffset=interp(34068+102*slider15,10*slider8)+interp(1050+40*slider15,max(0,10*slider8-65));
+secondary.detGain=exp(interp(secondary.model+56,slider8)+(.176+secondary.thOffset+slider15*tab[34918])*db);
+// Measured recovery is almost linear at the short end.
+// Slow normal attack imposes a lower bound even at minimum release.
+secondary.relRate=dt/max(interp(secondary.model+257,2*slider11),interp(secondary.model+278,slider10));
+secondary.shape=exp(tab[secondary.model+78]);secondary.cellScale=exp(tab[secondary.model+79]);
+secondary.fbAmount=exp(tab[secondary.model+83]);secondary.softness=exp(2*tab[secondary.model+118]);
+secondary.chargeTime=exp(interp(secondary.model+34,slider10)+secondary.fastWeight*interp(secondary.model+224,slider9));secondary.bleedTime=exp(interp(secondary.model+85,slider10));
+secondary.opticalTime=exp(interp(secondary.model+96,slider10)+secondary.fastWeight*interp(secondary.model+246,slider9));secondary.detRate=rate(107,secondary);
+secondary.postFraction=tab[34917];
+altL.setLoop(altL.gr,secondary);altR.setLoop(altR.gr,secondary);
+);
+left.setLoop(left.gr,primary);
+right.setLoop(right.gr,primary);
+
+@block
+slider33=slider32 && slider16 && ready ? max(left.meter,right.meter) : 0;
+
+@sample
+key_pair=slider34;
+key_on=key_pair>=2 && key_pair+1<num_ch;
+key_l=spl0; key_r=spl1;
+key_on ? (
+ key_l=spl(key_pair); key_r=spl(key_pair+1);
+ spl(key_pair)=0; spl(key_pair+1)=0;
+);
+ready && slider32 ? (
+ l=spl0;r=spl1;
+ slider16 ? (
+  sl=slider29 ? left.mids(key_l) : key_l;sr=slider29 ? right.mids(key_r) : key_r;
+  slider15 ? (
+   left.fastDetect(sl,36000,altL);right.fastDetect(sr,36100,altR);
+  ) : (
+   left.detect(sl,36000,primary);right.detect(sr,36100,primary);
+  );
+  tick<=0 ? (
+   sl=left.integrate(left.gr,primary);sr=right.integrate(right.gr,primary);
+   tick=period;
+   slider13 ? sl=sr=max(sl,sr);
+   left.optical(sl,primary);right.optical(sr,primary);
+   slider15 ? (
+    sl=altL.integrate(altL.gr,secondary);sr=altR.integrate(altR.gr,secondary);
+    slider13 ? sl=sr=max(sl,sr);
+    altL.optical(sl,secondary);altR.optical(sr,secondary);
+    // Mix in decibels before computing the interpolated audio gain.
+    left.meter=.5*(left.gr+altL.gr);right.meter=.5*(right.gr+altR.gr);
+   );
+   left.inc=(exp(-db*left.meter)-left.gain)/period;
+   right.inc=(exp(-db*right.meter)-right.gain)/period;
+  );
+  tick-=1;
+  left.gain+=left.inc;right.gain+=right.inc;
+
+ );
+ // Apply the envelope to audio aligned to the interpolated sidechain.
+ history=36200+2*(detPos%16);
+ prevL=history[0];prevR=history[1];history[0]=l;history[1]=r;
+ l=prevL;r=prevR;
+ slider16 ? (l*=left.gain;r*=right.gain;);
+ spl0=l;spl1=r;
+) : (
+ history=36200+2*(detPos%16);
+ prevL=history[0];prevR=history[1];history[0]=spl0;history[1]=spl1;
+ spl0=prevL;spl1=prevR;
+);
+detPos=(detPos+31)%32;
+@gfx 708 429
+cp_width=708; cp_height=404;
+// Shared panel code, in panel coordinates. No DSP buffers or audio state.
+function cp_hit(n,x,y,w,h) (
+  abs(cp_mx-x)<=w && abs(cp_my-y)<=h ? cp_hover=n;
+);
+function cp_change(n,v) (
+  slider(n)!=v ? (
+    slider(n)=v;
+    slider_automate(2^(n-1));
+  );
+);
+function cp_control(n,kind,lo,hi,step,def,x,y,r) local(amount,v,delta,finish) (
+  cp_hover==n && !cp_active && (cp_press || mouse_wheel) ? (
+    v=slider(n);
+    mouse_wheel ? (
+      v+=sign(mouse_wheel)*max(step,(hi-lo)/(cp_fine?1000:100));
+      mouse_wheel=0; finish=1;
+    ) : kind==1 ? (
+      v=v>=hi ? lo : v+step; finish=1;
+    ) : kind==4 ? (
+      v=cp_mx<x ? lo : hi; finish=1;
+    ) : kind==5 ? (
+      v=(mouse_cap&8) ? hi : 3-floor((cp_my-y+86)/43); finish=1;
+    ) : kind==6 ? (
+      v=floor((cp_mx-x+96)/24); finish=1;
+    ) : (
+      ce_double(-n) ? (
+        v=def; finish=1;
+      ) : (
+        cp_active=n; cp_raw=v;
+      );
+    );
+    cp_change(n,min(hi,max(lo,lo+floor((v-lo)/step+0.5)*step)));
+    finish ? slider_automate(2^(n-1),1);
+  );
+  cp_active==n && !cp_press ? (
+    delta=kind==2 ? cp_dx/(2*r) : kind==3 ? cp_dy/(2*r) : (cp_dy+cp_dx)*cp_scale/200;
+    delta!=0 ? (
+      ce_last=0;
+      cp_raw=min(hi,max(lo,cp_raw+delta*(hi-lo)*(cp_fine?0.15:1)));
+      cp_change(n,min(hi,max(lo,lo+floor((cp_raw-lo)/step+0.5)*step)));
+    );
+  );
+  min(1,max(0,(slider(n)-lo)/(hi-lo)));
+);
+function cp_tile(sx,sy,w,h,x,y,a) (
+  gfx_blit(0,1,a,sx,sy,w,h,cp_x+(x-w/2)*cp_scale,cp_y+(y-h/2)*cp_scale,w*cp_scale,h*cp_scale);
+);
+function cp_line(x,y,u,v) (
+  gfx_line(cp_x+x*cp_scale,cp_y+y*cp_scale,cp_x+u*cp_scale,cp_y+v*cp_scale,1);
+);
+function cp_meter(x,y,w,h,db) local(a,t) (
+  db=max(0,db);
+  t=db<3 ? db : db<7 ? 3+(db-3)/2 : db<10 ? 5+(db-7)/3 : 6+min(2,(db-10)/5);
+  a=.56-.14*t;
+  gfx_set(.13,.09,.06,1);
+  cp_line(x,y+h*.34,x+w*.77*sin(a),y+h*(.42+(74-154*cos(a))/110));
+);
+function cp_dot(x,y,r) (
+  gfx_circle(cp_x+x*cp_scale,cp_y+y*cp_scale,r*cp_scale,1,1);
+);
+function cp_bar(x,y,count,pitch,vertical,db) local(j) (
+  j=0;
+  loop(min(count,max(0,floor(db/2+.5))),
+    gfx_set(1,.3,.1,1);
+    cp_dot(x+(!vertical)*j*pitch,y+vertical*j*pitch,3.7);
+    j+=1;
+  );
+);
+function cp_fader(x,n) local(j) (
+  gfx_set(.88,.89,.88,1);
+  gfx_x=cp_x+(x-43)*cp_scale;gfx_y=cp_y+550*cp_scale;
+  gfx_setfont(2,"Arial",max(10,17*cp_scale));
+  gfx_printf(n==3 ? "%.1f dBFS" : "%.1f dB",slider(n));
+  ce_field(100+n,n,cp_x+(x-47)*cp_scale,cp_y+546*cp_scale,98*cp_scale,26*cp_scale,n==1?0:-48,n==1?48:0,.1,1,0);
+  j=0;
+  loop(min(24,max(0,floor(slider(n+3)/2+.5))),
+    gfx_set(n==1?.46:1,n==1?.89:n==2?.73:.55,n==1?.77:.44,1);
+    gfx_rect(cp_x+(x+48)*cp_scale,cp_y+(152+(n==1?23-j:j)*15.4)*cp_scale,12*cp_scale,12*cp_scale);
+    j+=1;
+  );
+);
+// Retain the panel when input, automation, and visible meters are idle.
+gfx_clear=-1;
+ce_begin();
+cp_clock=time_precise();
+ce_was || !cp_painted || cp_clock-cp_painted>=.5 || gfx_w!=cp_w || gfx_h!=cp_h ||
+ mouse_x!=cp_px || mouse_y!=cp_py || mouse_cap || mouse_wheel || cp_down || cp_active ||
+ cp_old_slider8!==slider8 ||
+ cp_old_slider9!==slider9 ||
+ cp_old_slider10!==slider10 ||
+ cp_old_slider11!==slider11 ||
+ cp_old_slider13!==slider13 ||
+ cp_old_slider15!==slider15 ||
+ cp_old_slider16!==slider16 ||
+ cp_old_slider33!==slider33 ? (
+ cp_w=gfx_w; cp_h=gfx_h; cp_painted=cp_clock;
+ cp_old_slider8=slider8;
+ cp_old_slider9=slider9;
+ cp_old_slider10=slider10;
+ cp_old_slider11=slider11;
+ cp_old_slider13=slider13;
+ cp_old_slider15=slider15;
+ cp_old_slider16=slider16;
+ cp_old_slider33=slider33;
+cp_scale=max(.001,min(gfx_w/cp_width,(gfx_h-25)/cp_height));
+cp_x=(gfx_w-cp_width*cp_scale)/2;
+cp_y=max(0,(gfx_h-25-cp_height*cp_scale)/2);
+cp_mx=(mouse_x-cp_x)/cp_scale;
+cp_my=(mouse_y-cp_y)/cp_scale;
+cp_dx=(mouse_x-cp_px)/cp_scale; cp_dy=(cp_py-mouse_y)/cp_scale;
+cp_px=mouse_x; cp_py=mouse_y;
+cp_hover=0; cp_press=(mouse_cap&1) && !cp_down;
+cp_down=mouse_cap&1; cp_fine=mouse_cap&8;
+!cp_down && cp_active ? (slider_automate(2^(cp_active-1),1); cp_active=0;);
+gfx_set(.075,.08,.09,1); gfx_rect(0,0,gfx_w,gfx_h);
+gfx_getimgdim(0,cp_iw,cp_ih);
+
+cp_iw>0 ? (
+gfx_blit(0,1,0,0,0,708,404,cp_x,cp_y,708*cp_scale,404*cp_scale);
+cp_hit(13,99,129,18,18);
+cp_hit(15,99,198,18,18);
+cp_hit(16,605,155,18,18);
+cp_hit(8,116,304,43,43);
+cp_hit(9,275,304,43,43);
+cp_hit(10,434,304,43,43);
+cp_hit(11,593,304,43,43);
+cp_f=cp_control(13,1,0,1,1,1,99,129,18);
+cp_tile(2+floor(cp_f*1+.5)*40,410,36,36,99,129,0);
+cp_f=cp_control(15,1,0,1,1,0,99,198,18);
+cp_tile(82+floor(cp_f*1+.5)*40,410,36,36,99,198,0);
+cp_f=cp_control(16,1,0,1,1,1,605,155,18);
+cp_tile(162+floor(cp_f*1+.5)*40,410,36,36,605,155,0);
+cp_f=cp_control(8,0,0,10,0.01,5,116,304,43);
+cp_tile(242,410,100,100,116,304,(cp_f-.5)*4.65);
+cp_f=cp_control(9,0,0,10,0.01,3,275,304,43);
+cp_tile(346,410,100,100,275,304,(cp_f-.5)*4.65);
+cp_f=cp_control(10,0,0,10,0.01,2.5,434,304,43);
+cp_tile(450,410,100,100,434,304,(cp_f-.5)*4.65);
+cp_f=cp_control(11,0,0,10,0.01,7.5,593,304,43);
+cp_tile(554,410,100,100,593,304,(cp_f-.5)*4.65);
+cp_meter(354,155,244,122,slider33);
+cp_hover && !ce_edit ? cp_pin=cp_hover; cp_read=cp_active?cp_active:cp_pin; gfx_setfont(1,"Arial",14);gfx_set(.89,.9,.9,1);gfx_x=10;gfx_y=gfx_h-20;
+!cp_read ? gfx_drawstr("Shift: Fine    /    Double-Click Knob Or Fader To Reset, Value To Edit");
+cp_read==8 ? (
+gfx_printf("Threshold    %.2f",slider8);
+ce_field(8,8,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,10,0.01,1,0);
+);
+cp_read==9 ? (
+gfx_printf("Ratio    %.2f",slider9);
+ce_field(9,9,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,10,0.01,1,0);
+);
+cp_read==10 ? (
+gfx_printf("Attack    %.2f",slider10);
+ce_field(10,10,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,10,0.01,1,0);
+);
+cp_read==11 ? (
+gfx_printf("Release    %.2f",slider11);
+ce_field(11,11,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,10,0.01,1,0);
+);
+cp_read==13 ? (
+gfx_drawstr("Stereo Link    ");
+slider13==0.0 ? gfx_drawstr("Off");
+slider13==1.0 ? gfx_drawstr("On");
+ce_found=0;
+ce_option(13,0.0,"Off");
+ce_option(13,1.0,"On");
+ce_field(13,13,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+cp_read==15 ? (
+gfx_drawstr("Fast Attack    ");
+slider15==0.0 ? gfx_drawstr("Off");
+slider15==1.0 ? gfx_drawstr("On");
+ce_found=0;
+ce_option(15,0.0,"Off");
+ce_option(15,1.0,"On");
+ce_field(15,15,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+cp_read==16 ? (
+gfx_drawstr("Compressor    ");
+slider16==0.0 ? gfx_drawstr("Off");
+slider16==1.0 ? gfx_drawstr("On");
+ce_found=0;
+ce_option(16,0.0,"Off");
+ce_option(16,1.0,"On");
+ce_field(16,16,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,1,1,1,1);
+);
+ce_end();
+) : (gfx_set(1,.7,.4,1);gfx_x=10;gfx_y=10;gfx_drawstr("Panel Missing - Reinstall Console");
+!cp_fallback ? slider_show(slider8,1);
+!cp_fallback ? slider_show(slider9,1);
+!cp_fallback ? slider_show(slider10,1);
+!cp_fallback ? slider_show(slider11,1);
+!cp_fallback ? slider_show(slider13,1);
+!cp_fallback ? slider_show(slider15,1);
+!cp_fallback ? slider_show(slider16,1);
+cp_fallback=1;);
+);

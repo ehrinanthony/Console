@@ -1,0 +1,119 @@
+desc:1176 Rev D LN
+tags: dynamics compressor
+slider1:0<-24,36,0.1>Input (dB)
+slider2:0<-48,24,0.1>Output (dB)
+slider3:3<1,7,0.01>Attack (1 slow - 7 fast)
+slider4:5<1,7,0.01>Release (1 slow - 7 fast)
+slider5:0<0,4,1{4,8,12,20,All}>Ratio
+slider6:0<0,80,0.01>-Gain Reduction (dB)
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+// UREI Rev D, July 1970. Reduced circuit using volts, ohms and farads.
+@init
+ext_nodenorm=1;
+db=.11512925464970229;
+smooth=1-exp(-1/(.005*srate));
+meterFall=exp(-1/(.08*srate));
+inputGain=exp(slider1*db);outputGain=exp(slider2*db);
+vc=reading=bias=cap27=0;
+memset(100,0,32);
+biasRate=1-exp(-1/(.035*srate));
+r5=27000;r10=10000;c28=.00005;
+r6=r7=2200000;c3=c6=.0000000002;
+lnWeight=(1/r6+srate*c3)/(1/r6+1/r7+srate*(c3+c6));
+zs=1/(1/r10+srate*c28);
+r84=18;
+beta=.002;
+kfet=beta*r5;
+fetLoad=r5+zs+r84;
+sourceLoad=zs+r84;
+lnTap=.98*lnWeight;
+fetSlope=(.5-lnTap)*r5-.5*sourceLoad;
+invKfet=1/kfet;
+c22=.00000022;c27=.000000022;
+r54=470;
+c1k=1-exp(-1/(srate*.000001*30000));
+coupling=1-exp(-1/(srate*.000001*250000));
+baselineL=baselineR=0;
+// Q1 shunts R5. Solve drain current against the backward-Euler
+// source impedance of R10 and C28 with R84's AC return.
+function fet(x,b) local(vin,vs,vd,i,q,diff,cond,excess,gm,step) (
+ vin=.015*max(-32,min(32,x));
+ i=beta*vc*(vin-b[0])/(1+beta*vc*fetLoad);
+ loop(3,
+  vd=vin-r5*i;
+  vs=b[0]+sourceLoad*i;
+  diff=vd-vs;
+  // Equal R6/R7 and C3/C6 inject the LN correction. R86 trim estimate.
+  excess=vc+lnTap*vd-vs-.5*diff;
+  cond=beta*max(0,excess);
+  gm=excess>0?beta:0;
+  step=(i-cond*diff)/max(.5,1+cond*fetLoad-gm*diff*fetSlope);
+  i-=step;
+ );
+ b[0]=(b[0]+zs*i)*zs*srate*c28;
+ vd=vin-r5*i-b[1];
+ b[1]+=c1k*vd;
+ vd/.015;
+);
+// Q2 junction with R18 emitter degeneration, solved in Vbe. Q3/Q14
+// feedback and the line stage use reduced equivalent gain and headroom.
+function pre(x) local(v,d,a) (
+ v=.012*max(-20,min(20,x));
+ d=v/(1+180*.0006/.02585);
+ loop(4,
+  a=.0006*exp(d/.02585);
+  d-=(d+180*(a-.0006)-v)/(1+180*a/.02585);
+ );
+ (a-.0006)*(.02585/.0006+180)/.012;
+);
+function lineamp(x,d) ( x/sqrt(1+d*x*x); );
+@slider
+inTarget=exp(slider1*db);
+outTarget=exp(slider2*db);
+allIn=slider5>=3.5;
+ratio=slider5<.5?4:slider5<1.5?8:slider5<2.5?12:allIn?16:20;
+threshold=slider5<.5?-18:slider5<1.5?-16:slider5<2.5?-14:allIn?-19:-12;
+// R55 wiper. R54 and C27 bridge the upper part of the pot.
+// Drive resistance includes the rectifier's incremental impedance.
+attack=.0008*40^((1-slider3)/6);
+release=1.1*22^((1-slider4)/6);
+r55=min(25000,max(0,attack/c22-90));
+ra=90+r55;
+rb=1/(1/r54+1/(25000-r55)+srate*c27);
+r56=min(5000000,release/c22);
+charge=1-exp(-1/(srate*ra*c22));
+loopDrive=1+(rb/(1-rb*srate*c27))/ra;
+leak=exp(-1/(srate*r56*c22));
+bridgeScale=rb*srate*c27;
+chargeScale=charge*ra;
+bridgeLoad=ra+rb;
+ratioDelta=ratio-1;
+@block
+slider6=reading;
+@sample
+inputGain+=(inTarget-inputGain)*smooth;
+outputGain+=(outTarget-outputGain)*smooth;
+l=pre(fet(spl0*inputGain,100));
+r=pre(fet(spl1*inputGain,120));
+peak=max(abs(l),abs(r));
+gr=20*log10(1+kfet*vc);
+reading=max(gr,reading*meterFall);
+bias+=(min(1,gr/15)-bias)*biasRate;
+// Equivalent Q7-Q10 detector referred to the input of CR2/CR3.
+// Differential loop gain follows the ratio tap. Solve the local
+// feedback slope before charging C22 to avoid a one-sample overshoot.
+error=20*log10(max(.000000001,peak))-threshold-gr/ratioDelta+(allIn?bias*.5:0);
+speed=allIn?(.24+.72*bias):1;
+source=vc+loopDrive*speed*(vc+invKfet)*db*error*ratioDelta/ratio;
+bridge=bridgeScale*cap27;
+current=max(0,(min(28,source)-vc-bridge)/bridgeLoad);
+cap27=bridge+rb*current;
+vc=min(2.2,vc*leak+chargeScale*current);
+drive=allIn?.32+.55*bias:.018;
+spl0=lineamp(l*outputGain,drive);
+spl1=lineamp(r*outputGain,drive);
+spl0-=baselineL; spl1-=baselineR;
+baselineL+=coupling*spl0; baselineR+=coupling*spl1;

@@ -6,7 +6,7 @@ local M={}
 local labels={'Off','On','Auto'}
 function M.state(t)return math.floor(R.GetMediaTrackInfo_Value(t,'I_RECMON'))end
 function M.set(t,v)
- R.SetMediaTrackInfo_Value(t,'I_RECMON',math.max(0,math.min(2,math.floor(v+.5))))
+ R.SetTrackUIInputMonitor(t,math.max(0,math.min(2,math.floor(v+.5))),3)
  R.TrackList_AdjustWindows(false)
 end
 function M.hit(t,x,y,w,h,rotary)
@@ -18,11 +18,12 @@ function M.hit(t,x,y,w,h,rotary)
  else item.kind='button';item.click=function()M.set(t,(M.state(t)+1)%3)end end
  A.hit(item,x,y,w,h)
 end
-function M.key(label,x,y,w,h,z,state,record,isa)
+function M.key(label,x,y,w,h,z,state,record,isa,defeat)
  local top=state==2 and {181,235,180} or state==1 and {255,231,188} or {184,186,181}
  local bottom=state==2 and {65,161,82} or state==1 and {232,163,84} or {147,151,143}
  if isa then
-  if state==0 then top={235,235,226};bottom={185,186,180}
+  if defeat then top={244,100,85};bottom=top
+  elseif state==0 then top={235,235,226};bottom={185,186,180}
   elseif state==1 then top={244,217,144};bottom=top end
  end
  gfx.set(.06,.07,.08,1);gfx.rect(x-z,y-z,w+2*z,h+2*z,1)
@@ -35,8 +36,8 @@ function M.key(label,x,y,w,h,z,state,record,isa)
   gfx.set(state>0 and 1 or .72,.06,.04,1);gfx.circle(x+w/2,y+h/2,math.min(w,h)*.23,1,1)
  elseif label=='Monitor' then
   icon(x+w/2,y+h/2,math.min(w,h)*.88)
- elseif isa and (label=='S' or label=='C' or label=='Comp' or label=='Auto') then
-  local size=(label=='S' or label=='C') and 12 or 9
+ elseif isa and (label=='Solo' or label=='Cut' or label=='Comp' or label=='Auto') then
+  local size=(label=='Solo' or label=='Cut') and 11 or 9
   setfont(1,'Segoe UI',math.max(7,math.floor(size*z+.5)),98)
   gfx.set(.16,.15,.13,1);gfx.x=x+(w-gfx.measurestr(label))/2;gfx.y=y+(h-size*z)/2;gfx.drawstr(label)
  else A.text(label,x,y+(h-10*z)/2,w,10*z,{23,28,30})end

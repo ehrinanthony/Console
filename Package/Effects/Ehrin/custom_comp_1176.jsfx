@@ -1,0 +1,307 @@
+desc:Console Comp - 1176
+// Generated from 1176.jsfx by tools/custom_modules.py
+tags: dynamics compressor
+slider1:0<-24,36,0.1>-Input (dB)
+slider2:0<-48,24,0.1>-Output (dB)
+slider3:3<1,7,0.01>-Attack (1 slow - 7 fast)
+slider4:5<1,7,0.01>-Release (1 slow - 7 fast)
+slider5:0<0,4,1{4,8,12,20,All}>-Ratio
+slider6:0<0,80,0.01>-Gain Reduction (dB)
+// UREI Rev D, July 1970. Reduced circuit using volts, ohms and farads.
+slider7:0<0,126,1>-Console detector pair offset
+options:want_all_kb
+import console_entry.jsfx-inc
+filename:0,custom_comp_1176.png
+@init
+ext_nodenorm=1;
+db=.11512925464970229;
+smooth=1-exp(-1/(.005*srate));
+meterFall=exp(-1/(.08*srate));
+inputGain=exp(slider1*db);outputGain=exp(slider2*db);
+vc=reading=bias=cap27=0;
+memset(100,0,32);
+biasRate=1-exp(-1/(.035*srate));
+r5=27000;r10=10000;c28=.00005;
+r6=r7=2200000;c3=c6=.0000000002;
+lnWeight=(1/r6+srate*c3)/(1/r6+1/r7+srate*(c3+c6));
+zs=1/(1/r10+srate*c28);
+r84=18;
+beta=.002;
+kfet=beta*r5;
+fetLoad=r5+zs+r84;
+sourceLoad=zs+r84;
+lnTap=.98*lnWeight;
+fetSlope=(.5-lnTap)*r5-.5*sourceLoad;
+invKfet=1/kfet;
+c22=.00000022;c27=.000000022;
+r54=470;
+c1k=1-exp(-1/(srate*.000001*30000));
+coupling=1-exp(-1/(srate*.000001*250000));
+baselineL=baselineR=0;
+// Q1 shunts R5. Solve drain current against the backward-Euler
+// source impedance of R10 and C28 with R84's AC return.
+function fet(x,b) local(vin,vs,vd,i,q,diff,cond,excess,gm,step) (
+ vin=.015*max(-32,min(32,x));
+ i=beta*vc*(vin-b[0])/(1+beta*vc*fetLoad);
+ loop(3,
+  vd=vin-r5*i;
+  vs=b[0]+sourceLoad*i;
+  diff=vd-vs;
+  // Equal R6/R7 and C3/C6 inject the LN correction. R86 trim estimate.
+  excess=vc+lnTap*vd-vs-.5*diff;
+  cond=beta*max(0,excess);
+  gm=excess>0?beta:0;
+  step=(i-cond*diff)/max(.5,1+cond*fetLoad-gm*diff*fetSlope);
+  i-=step;
+ );
+ b[0]=(b[0]+zs*i)*zs*srate*c28;
+ vd=vin-r5*i-b[1];
+ b[1]+=c1k*vd;
+ vd/.015;
+);
+// Q2 junction with R18 emitter degeneration, solved in Vbe. Q3/Q14
+// feedback and the line stage use reduced equivalent gain and headroom.
+function pre(x) local(v,d,a) (
+ v=.012*max(-20,min(20,x));
+ d=v/(1+180*.0006/.02585);
+ loop(4,
+  a=.0006*exp(d/.02585);
+  d-=(d+180*(a-.0006)-v)/(1+180*a/.02585);
+ );
+ (a-.0006)*(.02585/.0006+180)/.012;
+);
+function lineamp(x,d) ( x/sqrt(1+d*x*x); );
+@slider
+inTarget=exp(slider1*db);
+outTarget=exp(slider2*db);
+allIn=slider5>=3.5;
+ratio=slider5<.5?4:slider5<1.5?8:slider5<2.5?12:allIn?16:20;
+threshold=slider5<.5?-18:slider5<1.5?-16:slider5<2.5?-14:allIn?-19:-12;
+// R55 wiper. R54 and C27 bridge the upper part of the pot.
+// Drive resistance includes the rectifier's incremental impedance.
+attack=.0008*40^((1-slider3)/6);
+release=1.1*22^((1-slider4)/6);
+r55=min(25000,max(0,attack/c22-90));
+ra=90+r55;
+bridgeR=1/(1/r54+1/(25000-r55));
+bridgeScale=exp(-1/(srate*bridgeR*c27));
+rb=bridgeR*(1-bridgeScale);
+r56=min(5000000,release/c22);
+charge=1-exp(-1/(srate*ra*c22));
+loopDrive=1+bridgeR/ra;
+leak=exp(-1/(srate*r56*c22));
+
+chargeScale=charge*ra;
+bridgeLoad=ra+rb;
+ratioDelta=ratio-1;
+@block
+slider6=reading;
+@sample
+key_pair=slider7;
+key_on=key_pair>=2 && key_pair+1<num_ch;
+key_l=spl0; key_r=spl1;
+key_on ? (
+ key_l=spl(key_pair); key_r=spl(key_pair+1);
+ spl(key_pair)=0; spl(key_pair+1)=0;
+);
+inputGain+=(inTarget-inputGain)*smooth;
+outputGain+=(outTarget-outputGain)*smooth;
+l=pre(fet(spl0*inputGain,100));
+r=pre(fet(spl1*inputGain,120));
+peak=(key_on ? max(abs(pre(fet(key_l*inputGain,104))),abs(pre(fet(key_r*inputGain,124)))) : max(abs(l),abs(r)));
+gr=20*log10(1+kfet*vc);
+reading=max(gr,reading*meterFall);
+bias+=(min(1,gr/15)-bias)*biasRate;
+// Equivalent Q7-Q10 detector referred to the input of CR2/CR3.
+// Differential loop gain follows the ratio tap. Solve the local
+// feedback slope before charging C22 to avoid a one-sample overshoot.
+error=20*log10(max(.000000001,peak))-threshold-gr/ratioDelta+(allIn?bias*.5:0);
+speed=allIn?(.24+.72*bias):1;
+source=vc+loopDrive*speed*(vc+invKfet)*db*error*ratioDelta/ratio;
+bridge=bridgeScale*cap27;
+current=max(0,(min(28,source)-vc-bridge)/bridgeLoad);
+cap27=bridge+rb*current;
+vc=min(2.2,vc*leak+chargeScale*current);
+drive=allIn?.32+.55*bias:.018;
+spl0=lineamp(l*outputGain,drive);
+spl1=lineamp(r*outputGain,drive);
+spl0-=baselineL; spl1-=baselineR;
+baselineL+=coupling*spl0; baselineR+=coupling*spl1;
+@gfx 1100 254
+cp_width=1250; cp_height=260;
+// Shared panel code, in panel coordinates. No DSP buffers or audio state.
+function cp_hit(n,x,y,w,h) (
+  abs(cp_mx-x)<=w && abs(cp_my-y)<=h ? cp_hover=n;
+);
+function cp_change(n,v) (
+  slider(n)!=v ? (
+    slider(n)=v;
+    slider_automate(2^(n-1));
+  );
+);
+function cp_control(n,kind,lo,hi,step,def,x,y,r) local(amount,v,delta,finish) (
+  cp_hover==n && !cp_active && (cp_press || mouse_wheel) ? (
+    v=slider(n);
+    mouse_wheel ? (
+      v+=sign(mouse_wheel)*max(step,(hi-lo)/(cp_fine?1000:100));
+      mouse_wheel=0; finish=1;
+    ) : kind==1 ? (
+      v=v>=hi ? lo : v+step; finish=1;
+    ) : kind==4 ? (
+      v=cp_mx<x ? lo : hi; finish=1;
+    ) : kind==5 ? (
+      v=(mouse_cap&8) ? hi : 3-floor((cp_my-y+86)/43); finish=1;
+    ) : kind==6 ? (
+      v=floor((cp_mx-x+96)/24); finish=1;
+    ) : (
+      ce_double(-n) ? (
+        v=def; finish=1;
+      ) : (
+        cp_active=n; cp_raw=v;
+      );
+    );
+    cp_change(n,min(hi,max(lo,lo+floor((v-lo)/step+0.5)*step)));
+    finish ? slider_automate(2^(n-1),1);
+  );
+  cp_active==n && !cp_press ? (
+    delta=kind==2 ? cp_dx/(2*r) : kind==3 ? cp_dy/(2*r) : (cp_dy+cp_dx)*cp_scale/200;
+    delta!=0 ? (
+      ce_last=0;
+      cp_raw=min(hi,max(lo,cp_raw+delta*(hi-lo)*(cp_fine?0.15:1)));
+      cp_change(n,min(hi,max(lo,lo+floor((cp_raw-lo)/step+0.5)*step)));
+    );
+  );
+  min(1,max(0,(slider(n)-lo)/(hi-lo)));
+);
+function cp_tile(sx,sy,w,h,x,y,a) (
+  gfx_blit(0,1,a,sx,sy,w,h,cp_x+(x-w/2)*cp_scale,cp_y+(y-h/2)*cp_scale,w*cp_scale,h*cp_scale);
+);
+function cp_line(x,y,u,v) (
+  gfx_line(cp_x+x*cp_scale,cp_y+y*cp_scale,cp_x+u*cp_scale,cp_y+v*cp_scale,1);
+);
+function cp_meter(x,y,w,h,db) local(a,t) (
+  db=max(0,db);
+  t=db<3 ? db : db<7 ? 3+(db-3)/2 : db<10 ? 5+(db-7)/3 : 6+min(2,(db-10)/5);
+  a=.56-.14*t;
+  gfx_set(.13,.09,.06,1);
+  cp_line(x,y+h*.34,x+w*.77*sin(a),y+h*(.42+(74-154*cos(a))/110));
+);
+function cp_dot(x,y,r) (
+  gfx_circle(cp_x+x*cp_scale,cp_y+y*cp_scale,r*cp_scale,1,1);
+);
+function cp_bar(x,y,count,pitch,vertical,db) local(j) (
+  j=0;
+  loop(min(count,max(0,floor(db/2+.5))),
+    gfx_set(1,.3,.1,1);
+    cp_dot(x+(!vertical)*j*pitch,y+vertical*j*pitch,3.7);
+    j+=1;
+  );
+);
+function cp_fader(x,n) local(j) (
+  gfx_set(.88,.89,.88,1);
+  gfx_x=cp_x+(x-43)*cp_scale;gfx_y=cp_y+550*cp_scale;
+  gfx_setfont(2,"Arial",max(10,17*cp_scale));
+  gfx_printf(n==3 ? "%.1f dBFS" : "%.1f dB",slider(n));
+  ce_field(100+n,n,cp_x+(x-47)*cp_scale,cp_y+546*cp_scale,98*cp_scale,26*cp_scale,n==1?0:-48,n==1?48:0,.1,1,0);
+  j=0;
+  loop(min(24,max(0,floor(slider(n+3)/2+.5))),
+    gfx_set(n==1?.46:1,n==1?.89:n==2?.73:.55,n==1?.77:.44,1);
+    gfx_rect(cp_x+(x+48)*cp_scale,cp_y+(152+(n==1?23-j:j)*15.4)*cp_scale,12*cp_scale,12*cp_scale);
+    j+=1;
+  );
+);
+// Retain the panel when input, automation, and visible meters are idle.
+gfx_clear=-1;
+ce_begin();
+cp_clock=time_precise();
+ce_was || !cp_painted || cp_clock-cp_painted>=.5 || gfx_w!=cp_w || gfx_h!=cp_h ||
+ mouse_x!=cp_px || mouse_y!=cp_py || mouse_cap || mouse_wheel || cp_down || cp_active ||
+ cp_old_slider1!==slider1 ||
+ cp_old_slider2!==slider2 ||
+ cp_old_slider3!==slider3 ||
+ cp_old_slider4!==slider4 ||
+ cp_old_slider5!==slider5 ||
+ cp_old_slider6!==slider6 ? (
+ cp_w=gfx_w; cp_h=gfx_h; cp_painted=cp_clock;
+ cp_old_slider1=slider1;
+ cp_old_slider2=slider2;
+ cp_old_slider3=slider3;
+ cp_old_slider4=slider4;
+ cp_old_slider5=slider5;
+ cp_old_slider6=slider6;
+cp_scale=max(.001,min(gfx_w/cp_width,(gfx_h-25)/cp_height));
+cp_x=(gfx_w-cp_width*cp_scale)/2;
+cp_y=max(0,(gfx_h-25-cp_height*cp_scale)/2);
+cp_mx=(mouse_x-cp_x)/cp_scale;
+cp_my=(mouse_y-cp_y)/cp_scale;
+cp_dx=(mouse_x-cp_px)/cp_scale; cp_dy=(cp_py-mouse_y)/cp_scale;
+cp_px=mouse_x; cp_py=mouse_y;
+cp_hover=0; cp_press=(mouse_cap&1) && !cp_down;
+cp_down=mouse_cap&1; cp_fine=mouse_cap&8;
+!cp_down && cp_active ? (slider_automate(2^(cp_active-1),1); cp_active=0;);
+gfx_set(.075,.08,.09,1); gfx_rect(0,0,gfx_w,gfx_h);
+gfx_getimgdim(0,cp_iw,cp_ih);
+
+cp_iw>0 ? (
+gfx_blit(0,1,0,0,0,1250,260,cp_x,cp_y,1250*cp_scale,260*cp_scale);
+cp_hit(1,174,125,70,70);
+cp_hit(2,450,125,70,70);
+cp_hit(3,630,62,27,27);
+cp_hit(4,630,184,27,27);
+cp_hit(5,750,129.5,38,86);
+cp_f=cp_control(1,0,-24,36,0.1,0,174,125,70);
+cp_tile(2,266,164,164,174,125,(cp_f-.5)*4.65);
+cp_f=cp_control(2,0,-48,24,0.1,0,450,125,70);
+cp_tile(170,266,164,164,450,125,(cp_f-.5)*4.65);
+cp_f=cp_control(3,0,1,7,0.01,3,630,62,27);
+cp_tile(338,266,64,64,630,62,(cp_f-.5)*4.65);
+cp_f=cp_control(4,0,1,7,0.01,5,630,184,27);
+cp_tile(406,266,64,64,630,184,(cp_f-.5)*4.65);
+cp_f=cp_control(5,5,0,4,1,0,750,129.5,38);
+slider5==3 || slider5==4 ? (gfx_set(1,.7,.28,1);cp_dot(749,65,5));
+slider5==2 || slider5==4 ? (gfx_set(1,.7,.28,1);cp_dot(749,108,5));
+slider5==1 || slider5==4 ? (gfx_set(1,.7,.28,1);cp_dot(749,151,5));
+slider5==0 || slider5==4 ? (gfx_set(1,.7,.28,1);cp_dot(749,194,5));
+cp_meter(986,107,284,156,slider6);
+cp_hover && !ce_edit ? cp_pin=cp_hover; cp_read=cp_active?cp_active:cp_pin; gfx_setfont(1,"Arial",14);gfx_set(.89,.9,.9,1);gfx_x=10;gfx_y=gfx_h-20;
+!cp_read ? gfx_drawstr("Shift: Fine    /    Double-Click Knob Or Fader To Reset, Value To Edit");
+cp_read==1 ? (
+gfx_printf("Input (dB)    %.2f",slider1);
+ce_field(1,1,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-24,36,0.1,1,0);
+);
+cp_read==2 ? (
+gfx_printf("Output (dB)    %.2f",slider2);
+ce_field(2,2,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,-48,24,0.1,1,0);
+);
+cp_read==3 ? (
+gfx_printf("Attack (1 slow - 7 fast)    %.2f",slider3);
+ce_field(3,3,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,1,7,0.01,1,0);
+);
+cp_read==4 ? (
+gfx_printf("Release (1 slow - 7 fast)    %.2f",slider4);
+ce_field(4,4,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,1,7,0.01,1,0);
+);
+cp_read==5 ? (
+gfx_drawstr("Ratio    ");
+slider5==0.0 ? gfx_drawstr("4");
+slider5==1.0 ? gfx_drawstr("8");
+slider5==2.0 ? gfx_drawstr("12");
+slider5==3.0 ? gfx_drawstr("20");
+slider5==4.0 ? gfx_drawstr("All");
+ce_found=0;
+ce_option(5,0.0,"4");
+ce_option(5,1.0,"8");
+ce_option(5,2.0,"12");
+ce_option(5,3.0,"20");
+ce_option(5,4.0,"All");
+ce_field(5,5,8,gfx_h-24,min(gfx_w-8,max(100,gfx_x)),24,0,4,1,1,1);
+);
+ce_end();
+) : (gfx_set(1,.7,.4,1);gfx_x=10;gfx_y=10;gfx_drawstr("Panel Missing - Reinstall Console");
+!cp_fallback ? slider_show(slider1,1);
+!cp_fallback ? slider_show(slider2,1);
+!cp_fallback ? slider_show(slider3,1);
+!cp_fallback ? slider_show(slider4,1);
+!cp_fallback ? slider_show(slider5,1);
+cp_fallback=1;);
+);

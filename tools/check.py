@@ -9,20 +9,21 @@ lua=LuaRuntime()
 for path in PKG.rglob('*.lua'):
     lua.execute('assert(load(...))',path.read_text(encoding='utf-8-sig'))
 manifest=json.loads((PKG/'Release Manifest.json').read_text(encoding='utf-8'))
-assert manifest['version']=='6.48'
+assert manifest['version']=='7.0'
 for entry in manifest['files']:
     p=PKG/entry['path']
     assert p.is_file(),entry['path']
     assert p.stat().st_size==entry['bytes'],entry['path']
     assert hashlib.sha256(p.read_bytes()).hexdigest()==entry['sha256'],entry['path']
-installer=(PKG/'Install Ehrin Stage Mixer.lua').read_text(encoding='utf-8')
-block=installer.split('local files={',1)[1].split('}\nlocal pending',1)[0]
-listed=set(re.findall(r"'([^']+)'",block))
-expected={p.relative_to(PKG).as_posix() for folder in ['Scripts','Effects','ColorThemes','UserPlugins'] for p in (PKG/folder).rglob('*') if p.is_file()}
+listed={entry['path'] for entry in manifest['files']}
+from editions import runtime_files
+expected={p.relative_to(PKG).as_posix() for p in runtime_files()}
 assert listed==expected,{'missing':sorted(expected-listed),'extra':sorted(listed-expected)}
+assert {f['name'] for f in manifest['legacyJSFX']}=={p.name for p in (PKG/'Effects/Ehrin').glob('*.jsfx')}
+assert {'CLAP/ConsoleFX.clap','CLAP/ConsoleTape.clap'}<=listed
 for name in ['monitor_controls.lua','monitor_icon.lua']:
     assert 'Scripts/Ehrin Stage Mixer/'+name in listed
-checks=['drag_render_check.py','knob_drag_axis_check.py','fader_double_click_check.py','track_selection_order.py','input4000_integration.py','channel_modes_check.py','mixed_mode_layout_check.py','classic_console_controls.py','mode_artwork_cache_check.py','eq_pre_layout_check.py']
+checks=['editions_check.py','monitor_controls_check.py','tape_view_check.py','panel_check.py','atb_check.py','abbey_check.py','channel_modes_check.py','selection_changes_check.py','drag_render_check.py','mixer_load_check.py','ehrin_load_check.py','knob_drag_axis_check.py','fader_double_click_check.py','track_selection_order.py','input4000_integration.py','drums_check.py','mode_bypass_check.py','mixed_mode_layout_check.py','narrow_check.py','narrow_effect_frame.py','send_view_check.py','narrow_master_check.py','classic_console_controls.py','mode_artwork_cache_check.py','eq_pre_layout_check.py','gain_dyn_layout_check.py']
 if sys.platform=='win32':checks.append('native_menu_bridge_test.py')
 env=dict(os.environ,PYTHONUTF8='1')
 for name in checks:subprocess.run([sys.executable,'-X','utf8',str(ROOT/'tests'/name)],check=True,cwd=ROOT,env=env)

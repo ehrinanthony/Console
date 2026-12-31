@@ -1,0 +1,81 @@
+desc:EQP-1A
+tags: EQ stereo
+slider1:2<0,3,1{20,30,60,100}>Low Frequency (Hz)
+slider2:0<0,10,0.01>Low Boost
+slider3:0<0,10,0.01>Low Atten
+slider4:3<0,6,1{3,4,5,8,10,12,16}>High Boost Frequency (kHz)
+slider5:0<0,10,0.01>High Boost
+slider6:5<0,10,0.01>Bandwidth (Sharp to Broad)
+slider7:1<0,2,1{5,10,20}>High Atten Frequency (kHz)
+slider8:0<0,10,0.01>High Atten
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// Reduced passive network, kOhm / mA / V. See tools/custom_sources/README.md.
+smooth=1-exp(-1/(.004*srate));
+settle=ready=0;
+makeup=(10.495+11/12)*1.2;
+dcRate=1-exp(-2*$pi*3/srate);
+function channel(x) instance(b,c,t,h,j,dc) local(e1,e2,e3,e4,em,i,v,it,ic,il,y) (
+  // Thevenin sources for bass boost, bass cut, treble cut and series LC.
+  e1=kb*b; e2=kc*c; e3=kt*t; e4=kp*(h+j);
+  em=rm*(gc*e2+gt*e3);
+  i=(x-em-e1-e4)*gin;
+  v=em+rm*i;
+  ic=(v-e2)*gc;
+  it=i-ic;
+  il=kp*i-(h+j)*gp;
+  // Trapezoidal capacitor and inductor history sources.
+  b+=2*zb*(kb*i-b*gb);
+  c+=2*zc*(kc*ic-c*gcap);
+  t+=2*zt*(kt*it-t*gtreb);
+  h+=2*zh*il;
+  j=-j-2*zl*il;
+  y=(e1+rb*i+10*ic)*makeup;
+  // Approximate AC coupling and symmetric push-pull headroom.
+  dc+=dcRate*(y-dc);
+  y-=dc;
+  y/sqrt(1+.038*y*y);
+);
+
+@slider
+// Switched capacitors include the permanently connected parallel section.
+tb=1000000/(2*srate*(slider1<.5 ? 1830 : slider1<1.5 ? 1150 : slider1<2.5 ? 550 : 330));
+tc=1000000/(2*srate*(slider1<.5 ? 68 : slider1<1.5 ? 39 : slider1<2.5 ? 20.2 : 12));
+tt=1000000/(2*srate*(slider7<.5 ? 288 : slider7<1.5 ? 136 : 68));
+freq=min(.45*srate,1000*(slider4<.5 ? 3 : slider4<1.5 ? 4 : slider4<2.5 ? 5 : slider4<3.5 ? 8 : slider4<4.5 ? 10 : slider4<5.5 ? 12 : 16));
+ind=slider4<.5 ? 150 : slider4<1.5 ? 82 : slider4<2.5 ? 68 : slider4<3.5 ? 47 : slider4<5.5 ? 33 : 27;
+warp=tan($pi*freq/srate);
+z0=2*$pi*freq*ind/1000000;
+th=z0*warp;
+tl=z0/warp;
+bass=4.751*(exp(.22*slider2)-1)/(exp(2.2)-1);
+cut=77.42*(exp(.26*slider3)-1)/(exp(2.6)-1);
+peak=10*(1-exp(-.19*slider5))/(1-exp(-1.9));
+width=.025+.25*slider6;
+treb=.9324*(1-exp(-.18*slider8))/(1-exp(-1.8));
+// The first sample sets every target exactly. Only later changes need a ramp.
+settle=ready ? ceil(.06*srate) : 1;
+
+@sample
+settle>0 ? (
+  a=ready && settle>1 ? smooth : 1;
+  ready=1;
+  settle-=1;
+  zb+=a*(tb-zb); zc+=a*(tc-zc); zt+=a*(tt-zt);
+  zh+=a*(th-zh); zl+=a*(tl-zl);
+  pb+=a*(bass-pb); pc+=a*(cut-pc); pt+=a*(treb-pt);
+  pp+=a*(peak-pp); pw+=a*(width-pw);
+  gb=1/(pb+zb); kb=pb*gb; rb=kb*zb;
+  gcap=1/(pc+zc); kc=pc*gcap;
+  gtreb=1/(pt+.075+zt); kt=pt*gtreb;
+  gp=1/(pp+pw+zh+zl); kp=pp*gp;
+  gc=1/(11+kc*zc); gt=1/(1-pt*kt);
+  rm=1/(gc+gt);
+  gin=1/(10.495-pp*kp+rm+rb);
+);
+spl0=left.channel(spl0);
+spl1=right.channel(spl1);

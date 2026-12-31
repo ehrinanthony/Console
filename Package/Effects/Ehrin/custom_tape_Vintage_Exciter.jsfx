@@ -1,0 +1,48 @@
+desc:Console Saturation - Vintage Exciter
+slider1:0<-18,18,0.1>-Input (dB)
+slider2:0<-18,18,0.1>-Output (dB)
+slider3:0<0,10,0.1>-Mix
+slider4:0<0,1,1{Normal,Heavy}>-Mode
+options:want_all_kb
+import console_entry.jsfx-inc
+import console_studio.jsfx-inc
+import console_saturation.jsfx-inc
+@init
+function design(f,q,high) instance(b0,b1,a1,a2) local(w,c,h) (
+ w=2*$pi*f/srate;c=cos(w);h=sin(w)/(2*q);
+ b0=.5*(1+(high ? c : -c))/(1+h);
+ b1=(high ? -2 : 2)*b0;a1=-2*c/(1+h);a2=(1-h)/(1+h);
+);
+function tick(x) instance(b0,b1,a1,a2,z1,z2) local(y) (
+ y=b0*x+z1;z1=b1*x-a1*y+z2;z2=b0*x-a2*y;y;
+);
+function phase(x) instance(mem) local(v)(v=ap*x+mem;mem=x-ap*v;v;);
+function prepare() instance(hp,lp)(
+ hp.design(min(3000,.45*srate),.707,1);lp.design(min(16000,.42*srate),sqrt(.5),0);
+);
+function excite(x) instance(hp,lp,harm,wetphase,dryphase,signal,exc,final) local(direct,hi,wet,normal,heavy,y) (
+ direct=x*drive;hi=hp.tick(direct);
+ wet=lp.tick(hi+1.8*(harm.color(hi*5,0)/5-hi));
+ normal=direct+mix*wet;
+ heavy=dryphase.phase(direct)-2.7*mix*mix*wetphase.phase(wet);
+ y=(normal+mode*(heavy-normal))*out;
+ signal.measure(direct);exc.measure(wet);final.measure(y);y;
+);
+k=tan($pi*min(6500,srate*.3)/srate);ap=(k-1)/(k+1);
+l.prepare();r.prepare();
+drive=10^(slider1/20);out=10^(slider2/20);mix=slider3/10;mode=slider4;
+@sample
+drive+=smooth*(10^(slider1/20)-drive);out+=smooth*(10^(slider2/20)-out);
+mix+=smooth*(slider3/10-mix);mode+=smooth*(slider4-mode);
+spl0=l.excite(spl0);spl1=r.excite(spl1);
+@gfx 900 422
+ui_start(900,422,"Vintage Exciter",0xe9b83c);
+pair(18,280,"Input",l.signal.power,r.signal.power);
+pair(310,280,"Exciter",l.exc.power,r.exc.power);
+pair(602,280,"Output",l.final.power,r.final.power);
+dial(1,123,314,55,"Input","%+.1f dB",-18,18,.1,0,0);
+dial(3,340,314,55,"Mix","%.1f",0,10,.1,0,0);
+dial(2,557,314,55,"Output","%+.1f dB",-18,18,.1,0,0);
+key(692,268,162,41,"Normal",!slider4) ? put(4,0);
+key(692,319,162,41,"Heavy",slider4) ? put(4,1);
+ui_end();

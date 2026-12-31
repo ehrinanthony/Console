@@ -1,0 +1,64 @@
+// Common primitives for DrumVerb and Dark Reverb.
+// A line descriptor stores buffer start, length and next write position.
+@init
+function allocline(p,n) (
+  p[0]=heap; p[1]=max(1,n); p[2]=0; heap+=p[1];
+);
+function push(p,x) local(a) (
+  a=p[2]; p[0][a]=x; p[2]=a+1>=p[1] ? 0 : a+1;
+);
+function ap(p,x,g) local(y) (
+  y=p[0][p[2]]-g*x; push(p,x+g*y); y;
+);
+function spread_setup(p,seed,scale) local(i,n,total) (
+  i=0; total=0;
+  loop(4,
+    n=floor(.5+srate*.001*scale*((i==0 ? 1.13 : i==1 ? 2.71 : i==2 ? 5.93 : 9.17)+seed*(.173+i*.097)));
+    allocline(p,n); total+=p[1]; p+=3; i+=1;
+  ); total;
+);
+function spread(p,x) (
+  x=ap(p,x,.84*diff); x=ap(p+3,x,-.76*diff);
+  x=ap(p+6,x,.84*diff); ap(p+9,x,-.76*diff);
+);
+function pre(p,x) local(a,b) (
+  p[0][p[2]]=x;
+  a=p[2]-preN; a<0 ? a+=p[1];
+  b=a==0 ? p[1]-1 : a-1;
+  p[2]+=1; p[2]>=p[1] ? p[2]=0;
+  p[0][a]*(1-preFrac)+p[0][b]*preFrac;
+);
+// Loop descriptor: line, phase, increment, damping state, feedback,
+// total decay length, then four all-pass lines starting at offset 8.
+function feedback_read(p) local(off,j,k,v) (
+  off=1+srate*.000035*(1+sin(p[3]));
+  p[3]+=p[4]; p[3]>2*$pi ? p[3]-=2*$pi;
+  j=p[2]+floor(off); j>=p[1] ? j-=p[1]; k=j+1>=p[1] ? 0 : j+1;
+  off-=floor(off);
+  v=spread(p+8,p[0][j]*(1-off)+p[0][k]*off);
+  p[5]=lp*p[5]+(1-lp)*v;
+  p[5]*p[6];
+);
+function room_setup(count) local(i,p) (
+  heap=1024; diff=.75; smooth=1-exp(-1/(srate*.02));
+  allocline(0,floor(srate*.081)+2); allocline(3,floor(srate*.081)+2);
+  i=0; loop(2,spread_setup(16+12*i,i+(count==4 ? 0 : 4),count==4 ? .65 : .5); i+=1;);
+  i=0; loop(count,
+    p=128+i*32;
+    count==4 ? (
+      allocline(p,floor(srate*lengths[i]*.001)+1);
+      p[3]=i*1.37; p[4]=2*$pi*(.11+.037*i)/srate;
+      p[7]=p[1]+spread_setup(p+8,i+2,.4);
+    ) : (
+      allocline(p,floor(srate*lengths[i])+8);
+      p[3]=i*.79; p[4]=2*$pi*(.13+.021*i)/srate;
+      p[7]=p[1]-4+spread_setup(p+8,i+6,.35);
+    ); i+=1;
+  );
+);
+function configure_room(count,decay,ms,hz,pct) local(p) (
+  lp=exp(-2*$pi*min(hz,srate*(count==4 ? .45 : .4))/srate);
+  preN=floor(ms*.001*srate); preFrac=ms*.001*srate-preN;
+  target=pct*.01; p=128;
+  loop(count,p[6]=10^(-3*p[7]/(srate*max(.1,decay))); p+=32;);
+);

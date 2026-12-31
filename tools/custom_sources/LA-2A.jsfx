@@ -1,0 +1,145 @@
+desc:LA-2A
+tags: dynamics compressor
+slider1:40<0,100,0.1>Gain
+slider2:35<0,100,0.1>Peak Reduction
+slider3:0<0,1,1{Compress,Limit}>Mode
+slider4:0<0,80,0.01>-Gain Reduction (dB)
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+// S-1041-U, 3-18-66. Voltages in V, current in A, conductance in S.
+// Reduced circuit. Device curves and transformer loads in README.md.
+@init
+ext_nodenorm=1;
+db=.11512925464970229;
+smooth=1-exp(-1/(.008*srate));
+rise=1-exp(-1/(.010*srate));
+photoFall=1-exp(-1/(.024*srate));
+expose=1-exp(-1/(.45*srate));
+forget=1-exp(-1/(1.8*srate));
+rectFall=exp(-1/(.004*srate));
+fastCell=slowCell=history=rect=0;
+gain=exp((slider1-40)*.6*db)*min(1,slider1/10);
+memset(100,0,64);
+r6=68000;r7=2700;r1=100000;r2=100000;
+darkG=1/10000000;
+fixedLoad=1/r1;
+darkTap=1+r7*(darkG+fixedLoad);
+seriesR=r6+r7;
+detectorLoad=r6/r2;
+darkGain=1/(1+(r6+r7)*(darkG+1/r1)+r6/r2*(1+r7*(darkG+1/r1)));
+rth=1/(darkG+1/r1+1/(r7+r6*r2/(r6+r2)));
+r9=220000;r10=1500;r11=68000;r12=470000;r13=220000;r14=2700;r15=470000;
+r17=10000;r18=1000;r19=470000;r20=1000;
+rk=r10*r11/(r10+r11);
+fb=rk/r11;
+rl1=r9*r12/(r9+r12);
+rl2=r13*r15/(r13+r15);
+// Capacitor voltage states for C1, C2, C3 and C5. The transformer
+// primary load is reflected from a 600 ohm termination.
+c1k=1-exp(-1/(srate*.00000002*(r12+49000)));
+c2k=1-exp(-1/(srate*.0000001*(r15+49000)));
+c3k=1-exp(-1/(srate*.0000001*(r19+r17)));
+c5k=1-exp(-1/(srate*.00001*5000));
+baselineL=baselineR=0;
+coupling=c5k;
+// Linearize the three-halves plate-current law around measured drawing
+// voltages. Solve local cathode degeneration and global R11 feedback
+// together, updating the operating point on each Newton iteration.
+function solve(grid,b) local(y,a,d,t,v,m,n,k,j,g1,g2,v1,v2,w,u,step) (
+ y=b[0];a=b[1];d=b[2];
+ loop(6,
+  t=max(0,.77+grid-fb*y-(rk*1.01+rl1/100)*a);
+  m=sqrt(t);g1=.00162*m;
+  k=(.00108*t*m-.00108*.77*sqrt(.77)-a)/(1+g1*(rk*1.01+rl1/100));
+  g1=g1/(1+g1*(rk*1.01+rl1/100));
+  v1=(-rl1*a)*r12/(r12+49000);
+  w=max(0,.58+v1-(r14*1.01+rl2/100)*d);
+  n=sqrt(w);g2=.001425*n;
+  j=(.00095*w*n-.00095*.58*sqrt(.58)-d)/(1+g2*(r14*1.01+rl2/100));
+  g2=g2/(1+g2*(r14*1.01+rl2/100));
+  v2=(-rl2*d)*r15/(r15+49000);
+  // V2 12BH7A loaded follower and lower half referenced to C3.
+  u=.93*v2;
+  v=1/sqrt(1+u*u/4900);
+  j-=g2*rl1*k*r12/(r12+49000);
+  step=(u*v-y-.93*v*v*v*rl2*j*r15/(r15+49000))/(1+.93*v*v*v*fb*g1*g2*rl1*rl2*r12/(r12+49000)*r15/(r15+49000));
+  y+=step;
+  a+=k-g1*fb*step;
+  d+=j+g2*rl1*g1*fb*step*r12/(r12+49000);
+ );
+ b[0]=y;b[1]=a;b[2]=d;
+ y;
+);
+// Sweep from quiescence toward each rail. Store the static circuit
+// solution once per sample rate instead of iterating per audio sample.
+idx=0;
+loop(2049,
+ 2304[idx]=solve(idx*1.15/2048,140)/3.30;
+ 2304[-idx]=solve(-idx*1.15/2048,150)/3.30;
+ idx+=1;
+);
+function amp(x,b) local(i,f,v) (
+ f=max(-2048,min(2048,x*.076*2048/1.15));
+ i=floor(f);
+ v=2304[i]+(f-i)*(2304[i+1]-2304[i]);
+ // Refer the three interstage time constants to the output. This
+ // removes the unsupported LF feedback path through the idealized load.
+
+ v-=b[3];b[3]+=c1k*v;
+ v-=b[4];b[4]+=c2k*v;
+ b[5]+=c3k*(v-b[5]);
+ v-.31*b[5];
+);
+@slider
+gainTarget=exp((slider1-40)*.6*db)*min(1,slider1/10);
+// Audio taper and V3/V4 effective drive, with R37 at flat response.
+drive=slider2<=0?0:exp((.60*slider2-6)*db)*min(1,slider2/10);
+limit=slider3>.5;
+// R33 and R3 load the V3 plate. R34 and R8 set the V4 load.
+rl3=1/(1/220000+1/1000000);
+rl4=1/(1/22000+1/2200000);
+v3gain=.00125*rl3/(1+.00125*(1000+rl3/100));
+v4gain=.0035*rl4;
+panelDrive=limit?.040:.026;
+panelMax=limit?3.35:5.25;
+slope=limit?4.5:2.5;
+@block
+slider4=gr;
+@sample
+gain+=smooth*(gainTarget-gain);
+// Conductance in parallel with R1. Solve both taps of R6/R7 with
+// the R2 load on the detector tap. Normalize only the dark insertion loss.
+cellG=darkG+(exp(db*(fastCell+slowCell))-1)/rth;
+loadG=cellG+fixedLoad;
+tapRatio=1+r7*loadG;
+scale=1/((1+seriesR*loadG+detectorLoad*tapRatio)*darkGain);
+gr=-20*log10(max(.000000001,scale));
+l=spl0*scale;r=spl1*scale;
+sense=max(abs(l),abs(r))*tapRatio/darkTap;
+// Equivalent EL driver with finite headroom. The original T4 light
+// and dark adaptation curves are not specified by the drawing.
+// V3/V4 loaded transconductance equivalents. Soft voltage limit
+// before the EL-to-CdS power law, with two effective drive ranges.
+volts=sense*drive*panelDrive*v3gain*v4gain;
+panel=volts/(70+volts/panelMax);
+rect=max(panel,rect*rectFall);
+light=rect^slope;
+over=20*log10(1+light)-gr;
+exposure=min(1,gr/14);
+history+=(exposure-history)*(exposure>history?expose:forget);
+over>0 && drive>0 && gr<80 ? (
+ delta=min(80-gr,rise*over/(1+slope*light/(1+light)));
+ share=.43+.08*history;
+ slowCell+=delta*share;
+ fastCell+=delta*(1-share);
+) : (
+ depth=drive<=0?1:min(1,max(0,-over)*2);
+ fastCell-=fastCell*photoFall*depth;
+ slowCell-=slowCell*depth/(srate*(.145+1.15*history));
+);
+spl0=amp(l*gain,100);
+spl1=amp(r*gain,120);
+spl0-=baselineL; spl1-=baselineR;
+baselineL+=coupling*spl0; baselineR+=coupling*spl1;

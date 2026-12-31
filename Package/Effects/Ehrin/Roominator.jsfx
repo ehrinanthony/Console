@@ -1,0 +1,424 @@
+desc:Roominator
+tags:delay reverb stereo room
+options:maxmem=16777216
+slider1:5.66<5,20,0.01>-Mic Distance (Ft)
+slider2:30<20,50,0.1>-Room Size (Ft)
+slider3:50<0,100,1>-Tone (Dark to Bright)
+slider4:24<0,100,1>-Room Level (%)
+slider5:0<0,1,1{Off,On}>-Self Destruct
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+filename:0,Roominator.png
+options:want_all_kb
+import console_entry.jsfx-inc
+@init
+ext_nodenorm=1;
+ext_tail_size=ceil(srate*2);
+ms=srate*0.001;
+fade_step=1/(12*ms);
+smooth=1-exp(-1/(6*ms));
+bass=1-exp(-2*$pi*100/srate);
+head=0;
+started=0;
+function tap(base,delay) (base[(head-delay)&65535]);
+
+// The first two 65536-word blocks hold the input histories. The packed
+// Room bank follows them. See OpenAIR-Room-LICENSE.txt for attribution.
+// Begin host file I/O
+function loadIR(dest,words) local(h,ch,rate,ok) (
+  h=file_open("OpenAIR_Room.wav");
+  ok=0;
+  h>=0 ? (
+    file_riff(h,ch,rate);
+    ch==2 && rate==48000 ? ok=(file_mem(h,dest,words)==words);
+    file_close(h);
+  );
+  ok
+);
+// End host file I/O
+raw=131072;
+!loadIR(raw,460800) ? memset(raw,0,460800);
+// All modeled arrivals precede 50 ms relative to the mic. Suppress the
+// recorded direct/early sound and ease in the diffuse field by 65 ms.
+function lateOnly(base) local(i,t,g) (
+  memset(base,0,4800);
+  i=0;
+  loop(720,
+    t=i/720;g=t*t*(3-2*t);
+    base[4800+2*i]*=g;base[4801+2*i]*=g;
+    i+=1;
+  );
+);
+lateOnly(raw);lateOnly(raw+115200);lateOnly(raw+230400);lateOnly(raw+345600);
+
+// Two hops fit inside the suppressed onset. Each input is weighted by
+// Size before entering its history so old tails survive a room change.
+// Power-of-two spectra stay inside aligned 65536-word FFT pages.
+hop=128;
+while(hop<8192 && 4*hop<=0.05*srate)(hop*=2;);
+ratio=48000/srate;
+parts=ceil(57600/(ratio*hop))-2;
+stride=4*hop;
+work=655360;sum=work+stride;out=sum+stride;overlap=out+stride;
+function allocate(addr,src,level,frames,flags) instance(ir,hist,source,gain,limit,live) (
+  limit=ceil(frames/(ratio*hop))-2;
+  live=flags;
+  source=src;
+  // Measured pink-weighted late/early ratio at neutral Tone.
+  gain=ratio*0.5/level;
+  ir=addr;hist=ir+stride*parts;
+  hist+stride*parts
+);
+// The live flags between the recordings and FFT storage let inactive
+// banks skip empty input blocks while preserving any ringing history.
+endptr=genesis.allocate(overlap+stride,raw,0.16401517,30000,600000);
+endptr=rymer.allocate(endptr,raw+115200,0.39681489,30000,601024);
+endptr=smoking.allocate(endptr,raw+230400,0.92538662,52800,602048);
+endptr=guildhall.allocate(endptr,raw+345600,0.78521153,57600,603072);
+at=built=filled=slot=0;
+function prepare() instance(ir,source,gain) local(pos,f,ptr,dest) (
+  pos=((built+2)*hop+at)*ratio;
+  dest=ir+built*stride+2*at;
+  pos<57599 ? (
+    ptr=source+2*floor(pos);f=pos-floor(pos);
+    dest[0]=(ptr[0]+f*(ptr[2]-ptr[0]))*gain/(2*hop);
+    dest[1]=(ptr[1]+f*(ptr[3]-ptr[1]))*gain/(2*hop);
+  ) : (dest[0]=dest[1]=0;);
+  at==hop-1 ? (
+    dest=ir+built*stride;
+    memset(dest+2*hop,0,2*hop);
+    fft(dest,2*hop);
+  );
+);
+// Pack mid and side together. Spread the products over each hop, and
+// sum all four banks before a single stereo inverse transform.
+function product(part) instance(ir,hist,limit,live) local(n,j) (
+  n=slot+part;
+  n>=parts ? n-=parts;
+  part<limit && live[n] ? (
+    memcpy(work,hist+n*stride,stride);
+    convolve_c(work,ir+part*stride,2*hop);
+    j=0;
+    loop(hop,
+      sum[j]+=work[j];sum[j+1]+=work[j+1];
+      sum[j+2]+=work[j+2];sum[j+3]+=work[j+3];
+      j+=4;
+    );
+  );
+);
+function feed(weight) instance(hist,buf,live,used) local(ptr) (
+  // A silent hop contributes nothing. Live older hops still ring out.
+  weight>0 && (midIn!==0 || sideIn!==0) ? used=1;
+  // Stage input separately until the oldest spectrum has been consumed.
+  buf[2*at]=midIn*weight;buf[2*at+1]=sideIn*weight;
+  at==hop-1 ? (
+    ptr=hist+nextSlot*stride;
+    live[nextSlot]=used;
+    used ? (
+      memcpy(ptr,buf,2*hop);memset(ptr+2*hop,0,2*hop);
+      fft(ptr,2*hop);
+    );
+    used=0;
+  );
+);
+genesis.buf=endptr;rymer.buf=endptr+2*hop;smoking.buf=endptr+4*hop;guildhall.buf=endptr+6*hop;
+
+// Geometry is in feet. Each upper path has an equal-length lower partner.
+// Centerline endpoints: (L-D)/2 and (L+D)/2. Width = 2L/3.
+function path_ft(x,y) (sqrt(x*x+y*y));
+function geometry(len,dist) instance(direct,side,rear,width) local(h) (
+  h=len/3;
+  width=2*h;
+  direct=dist;
+  // One primary per side wall at L/2. The farther contacts feed only the rear wall.
+  side=path_ft(dist,2*h);
+  // Unfold the side and rear walls. The reflected mic is L feet
+  // horizontally from the source for every symmetric placement.
+  rear=path_ft(len,2*h);
+);
+function flight(ft) (min(65535,floor(ft*srate/1125+.5)));
+
+// Calibrate the reflections alone against 60 Hz-12 kHz pink noise.
+// Bank powers and adjacent cross terms come from tools/prepare_room.py.
+// These tables sit between the FFT history flags and the first work page.
+function row(i,a,b,c,d,ab,bc,cd) local(p) (
+  p=605000+7*i;
+  p[0]=a;p[1]=b;p[2]=c;p[3]=d;p[4]=ab;p[5]=bc;p[6]=cd;
+);
+row(0,.146720,.147396,.115835,.128882,.000376,-.006945,.002594);
+row(1,.160407,.162181,.149556,.154867,.000147,-.007476,.002888);
+row(2,.170867,.170869,.170851,.170851,-.000102,-.007758,.003025);
+row(3,.178805,.175676,.181864,.179004,-.000281,-.007921,.003102);
+row(4,.183573,.177993,.186853,.182499,-.000375,-.007996,.003144);
+function latePower(size,i) local(k,a,b,p) (
+  k=min(2,floor(size));
+  a=cos((size-k)*$pi/2);b=sin((size-k)*$pi/2);
+  p=605000+7*i+k;
+  a*a*p[0]+b*b*p[1]+2*a*b*p[4]
+);
+// Cache the HP pole and pink weighting once. Midpoint integration keeps
+// the two early paths phase coherent even when their arrivals coincide.
+bins=1024;
+delta=(min(12000,srate*.49)-60)/bins;
+stepAngle=2*$pi*delta/srate;
+startAngle=2*$pi*(60+delta*.5)/srate;
+norm=0;
+i=0;
+loop(bins,
+  u=startAngle+i*stepAngle;
+  w=1/(60+(i+.5)*delta);
+  norm+=w;
+  606000[i]=cos(u);
+  608000[i]=sin(u);
+  610000[i]=w*2*(1-bass)^2*(1-cos(u))/(bass*bass+2*(1-bass)*(1-cos(u)));
+  i+=1;
+);
+function reflectionGain(gap,relative,pole,size,brightness)
+ local(i,power,c,s,dc,ds,x,y,re,im,tmp,k,t,late) (
+  // The rear path passes through an extra lowpass before summation.
+  c=cos(gap*startAngle);s=sin(gap*startAngle);
+  dc=cos(gap*stepAngle);ds=sin(gap*stepAngle);
+  i=power=0;
+  loop(bins,
+    x=1-(1-pole)*606000[i];y=(1-pole)*608000[i];
+    tmp=pole/(x*x+y*y);
+    re=x*tmp;im=-y*tmp;
+    power+=610000[i]*(re*re+im*im)*
+      (1+relative*relative*(re*re+im*im)+2*relative*(re*c+im*s));
+    tmp=c*dc-s*ds;s=s*dc+c*ds;c=tmp;
+    i+=1;
+  );
+  t=brightness/25;k=min(3,floor(t));t-=k;
+  late=(1-t)*latePower(size,k)+t*latePower(size,k+1);
+  1/sqrt(max(.001,power/norm+late))
+);
+
+// Keep each transition on two stationary taps to avoid pitch sweeps.
+function target(delay,gain) instance(pos,old,level,prev_level,fade) global(started,pending) (
+  fade<1 && started ? (pending=1;)
+  : !started ? (pos=delay; level=gain; fade=1;)
+  : fade>=1 && (delay!=pos || gain!=level) ? (
+    old=pos; prev_level=level; pos=delay; level=gain; fade=0;
+  );
+);
+function readpair() instance(pos,old,level,prev_level,fade,l,r) local(a,b) (
+  a=level*fade;
+  l=a*tap(0,pos); r=a*tap(65536,pos);
+  fade<1 ? (
+    b=prev_level*(1-fade);
+    l+=b*tap(0,old); r+=b*tap(65536,old);
+    fade=min(1,fade+fade_step);
+  );
+);
+@block
+pending=1;
+room.geometry(max(20,min(50,slider2)),max(5,min(20,slider1)));
+want_t=1-exp(-2*$pi*1500*10^(slider3/100)/srate);
+want_m=slider4/100;
+want_direct=slider5>=0.5 ? 0 : 1;
+want_size=(max(20,min(50,slider2))-20)/10;
+// Normalize only when geometry or Tone changes. Room Level and Self
+// Destruct never affect this gain, nor is it driven by the input signal.
+!calibrated || lastDist!=room.direct || lastSize!=want_size || lastTone!=slider3 ? (
+  // Normalizing cancels the common D/side attenuation. Keep the rear
+  // bounce's relative pressure and scale the measured tail with the side.
+  rearRatio=.65*room.side/room.rear;
+  sideGain=reflectionGain(flight(room.rear)-flight(room.side),rearRatio,want_t,want_size,slider3);
+  lastDist=room.direct;lastSize=want_size;lastTone=slider3;calibrated=1;
+);
+
+@sample
+// Check for pending changes at the end of a fade even within a long block.
+!started || pending ? (
+  pending=0;
+  mic.target(flight(room.direct),1);
+  side.target(flight(room.side),sideGain);
+  rear.target(flight(room.rear),sideGain*rearRatio);
+);
+!started ? (tone=want_t; wet=want_m; directGain=want_direct; sizeMix=want_size; started=1;);
+tone+=smooth*(want_t-tone);
+wet+=smooth*(want_m-wet);
+directGain+=max(-1/(5*ms),min(1/(5*ms),want_direct-directGain));
+sizeMix+=smooth*(want_size-sizeMix);
+abs(sizeMix-want_size)<0.000001 ? sizeMix=want_size;
+0[head]=spl0; 65536[head]=spl1;
+mic.readpair(); side.readpair(); rear.readpair();
+
+// Each symmetric pair shares a flight time. Crossfeed the rear paths
+// and apply a second wall absorption filter on the two-bounce return.
+rear_l+=tone*(rear.l-rear_l); rear_r+=tone*(rear.r-rear_r);
+el=side.l+.75*rear_l+.25*rear_r;
+er=side.r+.75*rear_r+.25*rear_l;
+// The delayed mic is the time reference even with Self Destruct on.
+// Apply the same calibration and transition as the side-wall pair.
+fieldGain=side.prev_level+(side.level-side.prev_level)*side.fade;
+midIn=.5*(mic.l+mic.r)*fieldGain;
+sideIn=.5*(mic.l-mic.r)*fieldGain;
+built<parts ? (genesis.prepare();rymer.prepare();smoking.prepare();guildhall.prepare(););
+at==0 ? (
+  part=0;
+  nextSlot=slot>0 ? slot-1 : parts-1;
+);
+while(part<filled && part*hop<=at*parts)(
+  genesis.product(part);rymer.product(part);smoking.product(part);guildhall.product(part);
+  part+=1;
+);
+// Equal-power transitions at 20, 30, 40 and 50 feet.
+!weightsReady || lastSizeMix!==sizeMix ? (
+ weightsReady=1;lastSizeMix=sizeMix;
+ genesisWeight=sizeMix<1 ? cos(sizeMix*$pi/2) : 0;
+ rymerWeight=abs(sizeMix-1)<1 ? cos((sizeMix-1)*$pi/2) : 0;
+ smokingWeight=abs(sizeMix-2)<1 ? cos((sizeMix-2)*$pi/2) : 0;
+ guildhallWeight=sizeMix>2 ? sin((sizeMix-2)*$pi/2) : 0;
+);
+genesis.feed(genesisWeight);
+rymer.feed(rymerWeight);
+smoking.feed(smokingWeight);
+guildhall.feed(guildhallWeight);
+k=2*at;
+el+=out[k]+overlap[k];er+=out[k+1]+overlap[k+1];
+overlap[k]=out[k+2*hop];overlap[k+1]=out[k+2*hop+1];
+at+=1;
+at==hop ? (
+  filled>0 ? ifft(sum,2*hop);
+  swap=out;out=sum;sum=swap;memset(sum,0,stride);
+  slot=nextSlot;at=0;
+  built=min(parts,built+1);filled=min(parts,filled+1);
+);
+low_l+=bass*(el-low_l); low_r+=bass*(er-low_r);
+room_l+=tone*(el-low_l-room_l);
+room_r+=tone*(er-low_r-room_r);
+// Keep dry audio aligned with parallel tracks. Only the room uses flight times.
+spl0=directGain*spl0+wet*room_l;
+spl1=directGain*spl1+wet*room_r;
+head=(head+1)&65535;
+
+@gfx 520 326
+gfx_clear=-1;
+scale=min(gfx_w/520,gfx_h/326);
+ox=(gfx_w-520*scale)/2;
+oy=(gfx_h-326*scale)/2;
+function center(txt,x,y) local(w,h) (
+  gfx_measurestr(txt,w,h);
+  gfx_x=ox+x*scale-w/2; gfx_y=oy+y*scale-h/2;
+  gfx_drawstr(txt);
+);
+// Draw the same symmetric paths as the audio model, including the
+// second bounce obtained by reflecting the mic across the rear wall.
+function ray(ax,ay,bx,by) (
+  gfx_line(ox+ax*scale,oy+ay*scale,ox+bx*scale,oy+by*scale,1);
+);
+function dot_at(px,py,radius) (
+  gfx_circle(ox+px*scale,oy+py*scale,radius*scale,1,1);
+);
+function diagram(len,dist) local(w,h,m,sx,mx,k,y,b,end_y) (
+  w=len*1.86; h=w*2/3; m=dist*1.86;
+  sx=260-m; mx=260+m;
+  k=-1;
+  loop(2,
+    y=105+k*h;
+    gfx_set(.71,.73,.74,1);
+    ray(260-w,105,260-w,y);ray(260+w,105,260+w,y);ray(260-w,y,260+w,y);
+    gfx_set(.48,.5,.52,1);
+    ray(sx,105,260,y);ray(260,y,mx,105);
+    gfx_set(.71,.73,.74,1);
+    dot_at(260,y,2);
+    b=260+w-m;end_y=105+k*h*(w-m)/w;
+    ray(sx,105,b,y);ray(b,y,260+w,end_y);ray(260+w,end_y,mx,105);
+    dot_at(b,y,2);dot_at(260+w,end_y,2);
+    k=1;
+  );
+  gfx_set(1,219/255,58/255,1);
+  slider5<.5 ? ray(sx,105,mx,105);
+  ray(mx,100,mx,110);dot_at(mx,102,3);dot_at(mx,106,3);
+  ray(mx,110,mx,116);ray(mx-4,116,mx+4,116);
+  gfx_set(.71,.73,.74,1);dot_at(sx,105,6);
+  gfx_set(.1,.11,.125,1);dot_at(sx,105,4);
+  gfx_set(.71,.73,.74,1);dot_at(sx,105,2);
+);
+function timing(label,x,y,feet) (
+  gfx_set(.71,.73,.74,1);center(label,x,y);
+  gfx_set(1,.88,.67,1);
+  sprintf(#arrival,"%.2f ms",feet*1000/1125);
+  center(#arrival,x,y+19);
+);
+function knob(n,label,lo,hi,unit) local(x,y,r,z,i,angle,value,inc,u,v,dx,dy) (
+  x=ox+(n*130-65)*scale; y=oy+251*scale; r=33*scale;
+  inc=n==1 ? 0.01 : n==2 ? 0.1 : 1;
+  value=slider(n);
+  ce_field(n,n,x-55*scale,oy+292*scale,110*scale,22*scale,lo,hi,inc,1,0);
+  mouse_y<oy+292*scale && (mouse_x-x)^2+(mouse_y-y)^2 < (r*1.45)^2 ? (
+    down && !prev ? (ce_double(-n) ? (value=n==1?5.66:n==2?30:n==3?50:24;active=0;) : (active=n; anchor=mouse_y; initial=value;););
+    mouse_wheel ? (value+=inc*mouse_wheel/120; mouse_wheel=0;);
+  );
+  active==n && anchor!=mouse_y ? ce_last=0;
+  active==n && down ? value=initial+(anchor-mouse_y)*(hi-lo)/((mouse_cap&4)?1200:150);
+  value=max(lo,min(hi,floor(value/inc+0.5)*inc));
+  value!=slider(n) ? (slider(n)=value; slider_automate(2^(n-1)););
+  z=(value-lo)/(hi-lo);
+  i=0;
+  loop(31,
+    angle=(0.75+1.5*i/30)*$pi;
+    i<=z*30 ? gfx_set(1,219/255,58/255,1) : gfx_set(0.32,0.34,0.34,1);
+    gfx_circle(x+1.2*r*cos(angle),y+1.2*r*sin(angle),1.6*scale,1,1);
+    i+=1;
+  );
+  // Brushed purple Tape face rendered by metal737.lua. Rotate only the engraving.
+  gfx_set(1,1,1,1);
+  gfx_blit(0,1,0,0,0,96,96,x-r,y-r,r*2,r*2);
+  angle=(0.75+1.5*z)*$pi;
+  u=cos(angle)*r; v=sin(angle)*r;
+  dx=-v*.058; dy=u*.058;
+  gfx_set(.035,.035,.035,1);
+  gfx_triangle(x+u*.19+dx,y+v*.19+dy,x+u*.19-dx,y+v*.19-dy,
+               x+u*.785-dx,y+v*.785-dy,x+u*.785+dx,y+v*.785+dy);
+  gfx_set(1,0.88,0.67,1);
+  center(label,n*130-65,195);
+  sprintf(#val,unit,value);
+  center(#val,n*130-65,303);
+);
+ce_begin();
+paint_now=time_precise();
+ce_was || ce_edit || !painted || paint_now-painted>=.5 || gfx_w!=last_w || gfx_h!=last_h ||
+ mouse_cap || prev || active || mouse_wheel ||
+ slider1!==last_d || slider2!==last_p || slider3!==last_t || slider4!==last_m || slider5!==last_kill ? (
+painted=paint_now;last_w=gfx_w;last_h=gfx_h;
+last_d=slider1;last_p=slider2;last_t=slider3;last_m=slider4;
+gfx_set(25/255,28/255,32/255,1);gfx_rect(0,0,gfx_w,gfx_h);
+down=mouse_cap&1;
+!down && active ? (slider_automate(2^(active-1),1); active=0;);
+gfx_setfont(1,"Arial",20*scale,'b');
+gfx_set(1,219/255,58/255,1);
+gfx_line(ox+22*scale,oy+22*scale,ox+168*scale,oy+22*scale,1);
+
+center("ROOMINATOR",260,22);
+gfx_setfont(2,"Arial",15*scale);
+bx=ox+363*scale;by=oy+9*scale;
+hover=mouse_x>=bx && mouse_x<bx+135*scale && mouse_y>=by && mouse_y<by+26*scale;
+down && !prev && hover ? (
+  slider5=slider5>=.5 ? 0 : 1;
+  slider_automate(16);slider_automate(16,1);
+);
+last_kill=slider5;
+slider5>=.5 ? gfx_set(1,219/255,58/255,1) : gfx_set(.42,.44,.46,1);
+gfx_rect(bx,by,135*scale,26*scale);
+slider5>=.5 ? gfx_set(.26,.22,.08,1) : gfx_set(.14,.15,.16,1);
+gfx_rect(bx+scale,by+scale,133*scale,24*scale);
+slider5>=.5 ? gfx_set(1,219/255,58/255,1) : gfx_set(.71,.73,.74,1);
+center("Self Destruct",430.5,22);
+knob(1,"Mic Distance",5,20,"%.2f Ft");
+knob(2,"Room Size",20,50,"%.1f Ft");
+knob(3,"Tone",0,100,"%.0f%%");
+knob(4,"Room Level",0,100,"%.0f%%");
+view.geometry(max(20,min(50,slider2)),max(5,min(20,slider1)));
+diagram(max(20,min(50,slider2)),view.direct);
+timing("Mic",82,60,view.direct);
+timing("Primary",82,127,view.side);
+gfx_set(.71,.73,.74,1);center("Room Width",438,60);
+gfx_set(1,.88,.67,1);sprintf(#width_ft,"%.1f ft",view.width);center(#width_ft,438,79);
+timing("Secondary",438,127,view.rear);
+prev=down;ce_end();
+);
